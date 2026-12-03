@@ -1,10 +1,11 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import { initializeGoogleTagManager } from '@/lib/google-tag-manager';
 
 // Nom affiché dans l'onglet, écrit en dur : APP_NAME vaut encore « Laravel »
 // dans certains .env et le build reprendrait cette valeur.
@@ -28,6 +29,16 @@ const publicPages = [
     'devis',
     'test-psychotechnique',
 ];
+
+const updateAnalytics = initializeGoogleTagManager();
+
+router.on('navigate', ({ detail: { page } }) => {
+    const path = publicPages.includes(page.component)
+        ? window.location.pathname
+        : `/app/${page.component}`;
+
+    updateAnalytics?.(path);
+});
 
 void createInertiaApp({
     // Les titres du site vitrine contiennent déjà le nom : pas de doublon.

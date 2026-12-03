@@ -12,7 +12,7 @@ const MAX_AGE = 60 * 60 * 24 * 182;
 const POLICY_VERSION = '1';
 
 const OPEN_EVENT = 'dym:cookie-settings';
-const CHANGE_EVENT = 'dym:cookie-consent';
+export const COOKIE_CONSENT_CHANGE_EVENT = 'dym:cookie-consent';
 
 export type CookieConsent = {
     id: string;
@@ -76,7 +76,7 @@ function saveConsent(choices: Record<Category, boolean>, previous: CookieConsent
 
     const secure = window.location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify(consent))}; Max-Age=${MAX_AGE}; Path=/; SameSite=Lax${secure}`;
-    window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: consent }));
+    window.dispatchEvent(new CustomEvent(COOKIE_CONSENT_CHANGE_EVENT, { detail: consent }));
 
     // Preuve côté serveur ; un échec réseau ne bloque pas la navigation.
     fetch(storeConsent.url(), {

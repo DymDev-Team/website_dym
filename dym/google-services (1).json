@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "225859859823",
+    "project_id": "dymora-571d3",
+    "storage_bucket": "dymora-571d3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:225859859823:android:d121f735c2bad1aea5a49a",
+        "android_client_info": {
+          "package_name": "com.dymmanufacture.dymora_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDrkNDuRQKG_DcIWu0j6Axq8YlOD3qGwkk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
