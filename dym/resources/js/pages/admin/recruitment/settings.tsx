@@ -1,6 +1,6 @@
 import { Form, router, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, Mail, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AdminPage from '@/components/admin/admin-page';
 import Field from '@/components/admin/field';
 import Heading from '@/components/heading';
@@ -44,6 +44,7 @@ import {
     apply as applyAutoAdvance,
     update as updateProcess,
 } from '@/routes/admin/recruitment/settings/process';
+import { update as updateQuestionnaireCatalog } from '@/routes/admin/recruitment/settings/questionnaire';
 import {
     destroy as destroyStage,
     reorder,
@@ -54,6 +55,7 @@ import { update as updateStageEmail } from '@/routes/admin/recruitment/stages/em
 import type {
     Labelled,
     Option,
+    CandidateQuestionnaireCatalogItem,
     RecruitmentStage,
     StageRole,
 } from '@/types/admin';
@@ -108,6 +110,7 @@ type Props = {
     stageRoles: Record<StageRole, string>;
     autoAdvance: { from: string; to: string | null; pending: number };
     options: { type: string; label: string; items: Labelled[] }[];
+    questionnaireCatalog: CandidateQuestionnaireCatalogItem[];
 };
 
 const effortLabels: Record<string, string> = {
@@ -957,6 +960,183 @@ function ProcessSettings({
     );
 }
 
+function QuestionnaireCatalogSettings({
+    catalog,
+}: {
+    catalog: CandidateQuestionnaireCatalogItem[];
+}) {
+    const [questions, setQuestions] = useState(catalog);
+    const [processing, setProcessing] = useState(false);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+
+    useEffect(() => {
+        setQuestions(catalog);
+        setErrors({});
+    }, [catalog]);
+
+    const save = () => {
+        router.put(
+            updateQuestionnaireCatalog.url(),
+            { questions },
+            {
+                preserveScroll: true,
+                onStart: () => setProcessing(true),
+                onFinish: () => setProcessing(false),
+                onError: (nextErrors) => setErrors(nextErrors),
+            },
+        );
+    };
+
+    return (
+        <section className="space-y-4">
+            <Heading
+                variant="small"
+                title="Questions par défaut du questionnaire"
+                description="Modifiez les questions proposées aux candidats. Cochez celles qui seront présélectionnées à chaque préparation ; elles resteront toujours modifiables avant l’envoi."
+            />
+            <div className="max-w-4xl space-y-4">
+                {questions.map((question, index) => (
+                    <div
+                        key={question.id || `new-${index}`}
+                        className="space-y-3 rounded-xl border p-4"
+                    >
+                        <div className="flex flex-wrap items-end gap-3">
+                            <Field
+                                id={`question-section-${index}`}
+                                label="Section"
+                                error={errors[`questions.${index}.section`]}
+                            >
+                                <Input
+                                    id={`question-section-${index}`}
+                                    value={question.section}
+                                    maxLength={80}
+                                    onChange={(event) =>
+                                        setQuestions((current) =>
+                                            current.map((item, position) =>
+                                                position === index
+                                                    ? {
+                                                          ...item,
+                                                          section:
+                                                              event.target
+                                                                  .value,
+                                                      }
+                                                    : item,
+                                            ),
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <div className="flex min-h-9 flex-1 items-center gap-2">
+                                <Checkbox
+                                    id={`question-default-${index}`}
+                                    checked={question.is_default}
+                                    onCheckedChange={(checked) =>
+                                        setQuestions((current) =>
+                                            current.map((item, position) =>
+                                                position === index
+                                                    ? {
+                                                          ...item,
+                                                          is_default:
+                                                              checked === true,
+                                                      }
+                                                    : item,
+                                            ),
+                                        )
+                                    }
+                                />
+                                <Label htmlFor={`question-default-${index}`}>
+                                    Présélectionner
+                                </Label>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    disabled={questions.length <= 1}
+                                    aria-label={`Supprimer la question ${index + 1}`}
+                                    onClick={() =>
+                                        setQuestions((current) =>
+                                            current.filter(
+                                                (_, position) =>
+                                                    position !== index,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    <Trash2 className="text-destructive" />
+                                </Button>
+                            </div>
+                        </div>
+                        <Field
+                            id={`question-text-${index}`}
+                            label={`Question ${index + 1}`}
+                            error={errors[`questions.${index}.text`]}
+                        >
+                            <Textarea
+                                id={`question-text-${index}`}
+                                value={question.text}
+                                rows={2}
+                                maxLength={600}
+                                onChange={(event) =>
+                                    setQuestions((current) =>
+                                        current.map((item, position) =>
+                                            position === index
+                                                ? {
+                                                      ...item,
+                                                      text: event.target.value,
+                                                  }
+                                                : item,
+                                        ),
+                                    )
+                                }
+                            />
+                        </Field>
+                        <InputError message={errors[`questions.${index}.id`]} />
+                    </div>
+                ))}
+
+                <InputError message={errors.questions} />
+                <div className="flex flex-wrap gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={questions.length >= 30}
+                        onClick={() =>
+                            setQuestions((current) => [
+                                ...current,
+                                {
+                                    id: '',
+                                    section: 'Questions supplémentaires',
+                                    text: '',
+                                    is_default: false,
+                                },
+                            ])
+                        }
+                    >
+                        <Plus />
+                        Ajouter une question
+                    </Button>
+                    <Button
+                        type="button"
+                        disabled={
+                            processing ||
+                            questions.length === 0 ||
+                            questions.length > 30
+                        }
+                        onClick={save}
+                    >
+                        {processing && <Spinner />}
+                        Enregistrer les questions
+                    </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                    Les changements s’appliquent aux nouveaux questionnaires.
+                    Ceux déjà préparés conservent leurs questions.
+                </p>
+            </div>
+        </section>
+    );
+}
+
 function Stages({
     stages,
     kinds,
@@ -1150,6 +1330,7 @@ export default function RecruitmentSettings({
     stageRoles,
     autoAdvance,
     options,
+    questionnaireCatalog,
 }: Props) {
     return (
         <AdminPage
@@ -1167,6 +1348,7 @@ export default function RecruitmentSettings({
                     settings={settings}
                     autoAdvance={autoAdvance}
                 />
+                <QuestionnaireCatalogSettings catalog={questionnaireCatalog} />
                 <AcknowledgmentSettings
                     settings={settings}
                     contactEmail={contactEmail}

@@ -104,6 +104,41 @@ test('an admin prepares a frozen questionnaire from catalogue and custom questio
         ->assertSessionHasErrors('questions');
 });
 
+test('an admin can edit default questions and add reusable default questions', function () {
+    $application = questionnaireApplication();
+    $catalog = CandidateQuestionnaireCatalog::questions();
+    $catalog[0]['text'] = 'Quelle est votre situation professionnelle ?';
+    $catalog[0]['is_default'] = true;
+    $catalog[] = [
+        'id' => '',
+        'section' => 'Questions supplémentaires',
+        'text' => 'Quel outil utilisez-vous au quotidien ?',
+        'is_default' => true,
+    ];
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.recruitment.settings.questionnaire.update'), ['questions' => $catalog])
+        ->assertRedirect(route('admin.recruitment.settings.edit'));
+
+    $savedCatalog = CandidateQuestionnaireCatalog::questions();
+    expect($savedCatalog[0]['text'])->toBe('Quelle est votre situation professionnelle ?')
+        ->and($savedCatalog[0]['is_default'])->toBeTrue()
+        ->and($savedCatalog[18]['id'])->toStartWith('custom_')
+        ->and($savedCatalog[18]['is_default'])->toBeTrue();
+
+    $this->actingAs($this->admin)
+        ->post(route('admin.applications.questionnaires.store', $application), [
+            'questions' => [['catalog_id' => $savedCatalog[18]['id']]],
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect($application->questionnaires()->sole()->questions[0])->toMatchArray([
+        'id' => $savedCatalog[18]['id'],
+        'text' => 'Quel outil utilisez-vous au quotidien ?',
+        'source' => 'standard',
+    ]);
+});
+
 test('the application page exposes the catalogue and every questionnaire without exposing the secret token', function () {
     $application = questionnaireApplication();
     $questionnaire = $application->questionnaires()->create([

@@ -75,6 +75,7 @@ Route::prefix('admin')
             Route::post('analyses/missing', [AnalysisQueueController::class, 'missing'])->name('analyses.missing');
             Route::get('settings', [RecruitmentSettingController::class, 'edit'])->name('settings.edit');
             Route::put('settings', [RecruitmentSettingController::class, 'update'])->name('settings.update');
+            Route::put('settings/questionnaire', [RecruitmentSettingController::class, 'updateQuestionnaireCatalog'])->name('settings.questionnaire.update');
             Route::put('settings/acknowledgment', [RecruitmentSettingController::class, 'updateAcknowledgment'])->name('settings.acknowledgment.update');
             Route::put('settings/process', [RecruitmentSettingController::class, 'updateProcess'])->name('settings.process.update');
             Route::post('settings/process/auto-advance', [RecruitmentSettingController::class, 'applyAutoAdvance'])->name('settings.process.apply');

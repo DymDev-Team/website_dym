@@ -74,6 +74,7 @@ class RecruitmentSetting extends Model
         'weight_ai' => '1',
         'weight_test' => '1',
         'weight_dg' => '1',
+        'candidate_questionnaire_catalog' => null,
         // Base de connaissances transmise à l'IA quand elle rédige tests et offres.
         'ai_knowledge' => <<<'TEXT'
             Tous les montants sont exprimés en francs CFA (FCFA), jamais en euros ni en dollars.
@@ -96,7 +97,7 @@ class RecruitmentSetting extends Model
     /**
      * Every setting, defaults included, secrets decrypted.
      *
-     * @return array{ai_enabled: bool, auto_analyze: bool, api_key: string|null, model: string, effort: string, monthly_budget: float, custom_instructions: string|null, priority_threshold: int, consider_threshold: int, web_research: bool, acknowledgment_enabled: bool, acknowledgment_subject: string, acknowledgment_body: string, acknowledgment_reply_to: string|null, auto_advance: bool, auto_advance_threshold: int, psychotest_question_seconds: int, psychotest_validity_days: int, psychotest_mix_aptitude: int, psychotest_mix_behaviour: int, psychotest_mix_trade: int, dg_criteria: list<string>, ai_knowledge: string, weight_ai: int, weight_test: int, weight_dg: int}
+     * @return array{ai_enabled: bool, auto_analyze: bool, api_key: string|null, model: string, effort: string, monthly_budget: float, custom_instructions: string|null, priority_threshold: int, consider_threshold: int, web_research: bool, acknowledgment_enabled: bool, acknowledgment_subject: string, acknowledgment_body: string, acknowledgment_reply_to: string|null, auto_advance: bool, auto_advance_threshold: int, psychotest_question_seconds: int, psychotest_validity_days: int, psychotest_mix_aptitude: int, psychotest_mix_behaviour: int, psychotest_mix_trade: int, dg_criteria: list<string>, ai_knowledge: string, weight_ai: int, weight_test: int, weight_dg: int, candidate_questionnaire_catalog: string|null}
      */
     public static function values(): array
     {
@@ -135,6 +136,7 @@ class RecruitmentSetting extends Model
             'weight_ai' => max(0, (int) $values['weight_ai']),
             'weight_test' => max(0, (int) $values['weight_test']),
             'weight_dg' => max(0, (int) $values['weight_dg']),
+            'candidate_questionnaire_catalog' => $values['candidate_questionnaire_catalog'],
         ];
     }
 

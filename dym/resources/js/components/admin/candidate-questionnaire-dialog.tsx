@@ -34,11 +34,15 @@ export default function CandidateQuestionnaireDialog({
 
     useEffect(() => {
         if (open) {
-            setSelected([]);
+            setSelected(
+                catalog
+                    .filter((question) => question.is_default)
+                    .map((question) => question.id),
+            );
             setCustom([]);
             setErrors({});
         }
-    }, [open]);
+    }, [open, catalog]);
 
     const sections = useMemo(
         () =>
@@ -49,6 +53,8 @@ export default function CandidateQuestionnaireDialog({
     );
     const usableCustom = custom.filter((text) => text.trim() !== '');
     const count = selected.length + usableCustom.length;
+    const allSelected =
+        catalog.length > 0 && selected.length === catalog.length;
 
     const submit = () => {
         const standard = catalog
@@ -73,14 +79,45 @@ export default function CandidateQuestionnaireDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
                 <DialogHeader>
-                    <DialogTitle>Préparer un questionnaire candidat</DialogTitle>
+                    <DialogTitle>
+                        Préparer un questionnaire candidat
+                    </DialogTitle>
                     <DialogDescription>
-                        Cochez uniquement les questions utiles. Vous pouvez
-                        ajouter des questions propres à cet entretien.
+                        Les questions marquées par défaut sont présélectionnées.
+                        Cochez uniquement celles qui sont utiles ; vous pouvez
+                        aussi ajouter des questions propres à cet entretien.
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-sm text-muted-foreground">
+                            {selected.length} question
+                            {selected.length === 1 ? '' : 's'} sélectionnée
+                            {selected.length === 1 ? '' : 's'}
+                        </p>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={catalog.length === 0}
+                            aria-pressed={allSelected}
+                            onClick={() =>
+                                setSelected(
+                                    allSelected
+                                        ? []
+                                        : catalog.map(
+                                              (question) => question.id,
+                                          ),
+                                )
+                            }
+                        >
+                            {allSelected
+                                ? 'Tout désélectionner'
+                                : 'Tout sélectionner'}
+                        </Button>
+                    </div>
+
                     {sections.map(([section, questions]) => (
                         <fieldset key={section} className="space-y-2">
                             <legend className="mb-2 text-sm font-semibold text-emerald-800 dark:text-emerald-400">
@@ -100,7 +137,8 @@ export default function CandidateQuestionnaireDialog({
                                                     ? [...current, question.id]
                                                     : current.filter(
                                                           (id) =>
-                                                              id !== question.id,
+                                                              id !==
+                                                              question.id,
                                                       ),
                                             )
                                         }
@@ -121,7 +159,9 @@ export default function CandidateQuestionnaireDialog({
                                 variant="outline"
                                 size="sm"
                                 disabled={selected.length + custom.length >= 30}
-                                onClick={() => setCustom((current) => [...current, ''])}
+                                onClick={() =>
+                                    setCustom((current) => [...current, ''])
+                                }
                             >
                                 <Plus /> Ajouter
                             </Button>
@@ -156,7 +196,10 @@ export default function CandidateQuestionnaireDialog({
                                     aria-label={`Supprimer la question supplémentaire ${index + 1}`}
                                     onClick={() =>
                                         setCustom((current) =>
-                                            current.filter((_, position) => position !== index),
+                                            current.filter(
+                                                (_, position) =>
+                                                    position !== index,
+                                            ),
                                         )
                                     }
                                 >

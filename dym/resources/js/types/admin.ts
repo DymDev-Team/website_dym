@@ -425,6 +425,7 @@ export type CandidateQuestionnaireCatalogItem = {
     id: string;
     section: string;
     text: string;
+    is_default: boolean;
 };
 
 export type PsychotestQuestion = {

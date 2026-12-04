@@ -16,6 +16,7 @@ use App\Models\RecruitmentStage;
 use App\Models\Setting;
 use App\Notifications\ApplicationReceived;
 use App\Recruitment\AutoAdvance;
+use App\Recruitment\CandidateQuestionnaireCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -39,7 +41,7 @@ class RecruitmentSettingController extends Controller
 
         return Inertia::render('admin/recruitment/settings', [
             'settings' => [
-                ...Arr::except($settings, 'api_key'),
+                ...Arr::except($settings, ['api_key', 'candidate_questionnaire_catalog']),
                 'api_key_masked' => RecruitmentSetting::maskedApiKey(),
             ],
             'contactEmail' => Setting::values()['email'],
@@ -58,6 +60,7 @@ class RecruitmentSettingController extends Controller
                     ->map(fn (AiCall $call) => ['task' => $call->task, 'calls' => (int) $call->getAttribute('calls'), 'cost' => round((float) $call->cost, 2)]),
             ],
             'stages' => RecruitmentStage::query()->ordered()->withCount('applications')->get(),
+            'questionnaireCatalog' => CandidateQuestionnaireCatalog::questions(),
             'stageKinds' => StageKind::options(),
             'stageRoles' => collect(StageRole::cases())->mapWithKeys(fn (StageRole $role) => [$role->value => $role->label()]),
             'autoAdvance' => [
@@ -169,6 +172,59 @@ class RecruitmentSettingController extends Controller
         ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Parcours de recrutement enregistré.']);
+
+        return to_route('admin.recruitment.settings.edit');
+    }
+
+    /**
+     * Update the reusable candidate questionnaire questions.
+     */
+    public function updateQuestionnaireCatalog(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'questions' => ['required', 'array', 'min:1', 'max:30'],
+            'questions.*.id' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'questions.*.section' => ['required', 'string', 'max:80'],
+            'questions.*.text' => ['required', 'string', 'max:600'],
+            'questions.*.is_default' => ['present', 'boolean'],
+        ], [
+            'questions.required' => 'Le catalogue doit contenir au moins une question.',
+            'questions.min' => 'Le catalogue doit contenir au moins une question.',
+            'questions.max' => 'Le catalogue ne peut pas dépasser 30 questions.',
+            'questions.*.section.required' => 'Indiquez une section pour chaque question.',
+            'questions.*.text.required' => 'Le texte de chaque question est obligatoire.',
+        ]);
+
+        $questions = [];
+        $ids = [];
+
+        foreach ($validated['questions'] as $index => $question) {
+            $id = trim((string) ($question['id'] ?? ''));
+
+            if ($id !== '' && in_array($id, $ids, true)) {
+                throw ValidationException::withMessages([
+                    "questions.{$index}.id" => 'Chaque question doit avoir un identifiant unique.',
+                ]);
+            }
+
+            if ($id === '') {
+                do {
+                    $id = 'custom_'.Str::lower(Str::random(12));
+                } while (in_array($id, $ids, true));
+            }
+
+            $ids[] = $id;
+            $questions[] = [
+                'id' => $id,
+                'section' => trim($question['section']),
+                'text' => trim($question['text']),
+                'is_default' => (bool) $question['is_default'],
+            ];
+        }
+
+        CandidateQuestionnaireCatalog::save($questions);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Catalogue de questions enregistré.']);
 
         return to_route('admin.recruitment.settings.edit');
     }
