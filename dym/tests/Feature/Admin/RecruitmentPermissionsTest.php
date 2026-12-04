@@ -240,6 +240,28 @@ test('users allowed to send links also prepare the questionnaire and the test, w
     expect($application->psychotest()->exists())->toBeTrue();
 });
 
+test('the questionnaire and test section is given to whoever cannot prepare them from the full sections', function () {
+    $manager = User::factory()->create();
+    $manager->forceFill([
+        'recruitment_role' => RecruitmentRole::ReadOnly->value,
+        'recruitment_permissions' => ['applications.view_all', 'applications.manage'],
+    ])->save();
+    $application = JobApplication::factory()->create();
+
+    $this->actingAs($manager)
+        ->get(route('admin.applications.show', $application))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('canViewAssessments', false)
+            ->where('application.links.psychotest', null)
+            ->has('application.links.questionnaires', 0)
+            ->has('questionnaireCatalog'));
+
+    $this->actingAs(recruitmentUser(RecruitmentRole::Manager))
+        ->get(route('admin.applications.show', $application))
+        ->assertInertia(fn (Assert $page) => $page->where('application.links', null));
+});
+
 test('users without the permission cannot send the links', function () {
     $hr = recruitmentUser(RecruitmentRole::HumanResources);
     $application = JobApplication::factory()->create();

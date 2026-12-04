@@ -282,9 +282,9 @@ class JobApplicationController extends Controller
                     'weights' => RecruitmentSetting::weights(),
                     'verdict' => null,
                 ],
-                // Qui gère le dossier envoie depuis les sections complètes ; les
-                // autres ne reçoivent que l'état et les liens, sans questions ni réponses.
-                'links' => $sendLinks && ! $manageApplications ? $this->links($application) : null,
+                // Les sections complètes ne servent à préparer et envoyer qu'avec la
+                // gestion et les évaluations ; sinon celle-ci les remplace, sans les réponses.
+                'links' => $sendLinks && ! ($manageApplications && $viewAssessments) ? $this->links($application) : null,
             ],
             'matchedOffers' => $matchedOffers,
             'stages' => RecruitmentStage::query()->ordered()->get()->map(fn (RecruitmentStage $stage) => [
