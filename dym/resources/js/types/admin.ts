@@ -387,13 +387,6 @@ export type ApplicationFile = {
     questionnaires: CandidateQuestionnaire[];
     // Questionnaire et test à préparer et envoyer, sans les résultats.
     links: CandidateLinks | null;
-    // Notes seules, pour qui ne consulte pas les évaluations complètes.
-    scores: {
-        ai: number | null;
-        test: number | null;
-        dg: number | null;
-        global: number | null;
-    } | null;
     dg: {
         criteria: string[];
         review: { criterion: string; score: number }[] | null;

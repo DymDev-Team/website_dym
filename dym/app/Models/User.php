@@ -85,7 +85,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 || in_array('applications.send_links', $permissions, true);
         }
 
-        // Qui consulte les évaluations complètes voit aussi les notes.
+        // Qui consulte les évaluations complètes voit aussi la note IA.
         if ($permission === 'applications.view_scores') {
             return in_array('applications.view_scores', $permissions, true)
                 || in_array('applications.view_assessments', $permissions, true);

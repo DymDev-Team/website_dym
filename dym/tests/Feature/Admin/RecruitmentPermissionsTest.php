@@ -256,7 +256,7 @@ test('users without the permission cannot send the links', function () {
     expect($questionnaire->refresh()->sent_at)->toBeNull();
 });
 
-test('users allowed to view scores only see the scores, without answers, analysis or comments', function () {
+test('users allowed to view the AI score only see that score, the rest of the evaluation stays hidden', function () {
     $viewer = recruitmentUser(RecruitmentRole::HumanResources);
     $viewer->forceFill(['recruitment_permissions' => ['applications.send_links', 'applications.view_scores']])->save();
 
@@ -269,16 +269,15 @@ test('users allowed to view scores only see the scores, without answers, analysi
         'answers' => [['id' => 'q1', 'label' => 'Disponibilité', 'answer' => 'Immédiate']],
     ]);
     $application->assignedUsers()->attach($viewer);
-    $global = $application->globalScore(RecruitmentSetting::weights());
 
     $this->actingAs($viewer)
         ->get(route('admin.applications.show', $application))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('application.scores.ai', 82)
-            ->where('application.scores.test', 70)
-            ->where('application.scores.dg', 80)
-            ->where('application.scores.global', $global)
+            ->where('application.score', 82)
+            ->where('canViewScores', true)
+            ->where('application.dg.score', null)
+            ->where('application.dg.global', null)
             ->where('application.answers', null)
             ->where('application.message', null)
             ->where('application.analysis', null)
@@ -294,8 +293,9 @@ test('users allowed to view scores only see the scores, without answers, analysi
         ->assertInertia(fn (Assert $page) => $page
             ->where('canViewScores', true)
             ->where('stages.0.applications.0.score', 82)
-            ->where('stages.0.applications.0.test_score', 70)
-            ->where('stages.0.applications.0.global_score', $global)
+            ->where('stages.0.applications.0.test_score', null)
+            ->where('stages.0.applications.0.dg_score', null)
+            ->where('stages.0.applications.0.global_score', null)
             ->where('stages.0.applications.0.recommendation', null)
             ->where('stages.0.applications.0.verdict', null));
 

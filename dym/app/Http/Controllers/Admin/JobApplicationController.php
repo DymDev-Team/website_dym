@@ -70,7 +70,7 @@ class JobApplicationController extends Controller
         if (! $viewAssessments) {
             $filters['recommendation'] = null;
         }
-        // Trier par note suppose de voir les notes.
+        // Trier par note IA suppose de la voir.
         if (! $viewScores) {
             $filters['sort'] = 'recent';
         }
@@ -285,15 +285,6 @@ class JobApplicationController extends Controller
                 // Qui gère le dossier envoie depuis les sections complètes ; les
                 // autres ne reçoivent que l'état et les liens, sans questions ni réponses.
                 'links' => $sendLinks && ! $manageApplications ? $this->links($application) : null,
-                // Notes seules, sans réponses ni commentaires : les évaluations
-                // complètes les montrent déjà dans leurs sections.
-                'scores' => $viewScores && ! $viewAssessments ? [
-                    'ai' => $application->score,
-                    'test' => $application->test_score,
-                    'dg' => $application->dg_score,
-                    // Comme sur le pipeline : avant le DG, elle répèterait la note IA.
-                    'global' => $application->dg_score === null ? null : $application->globalScore(RecruitmentSetting::weights()),
-                ] : null,
             ],
             'matchedOffers' => $matchedOffers,
             'stages' => RecruitmentStage::query()->ordered()->get()->map(fn (RecruitmentStage $stage) => [
@@ -308,6 +299,7 @@ class JobApplicationController extends Controller
             'questionnaireCatalog' => $sendLinks ? CandidateQuestionnaireCatalog::questions() : [],
             'canManageApplications' => $manageApplications,
             'canViewAssessments' => $viewAssessments,
+            'canViewScores' => $viewScores,
             'canReviewDg' => $reviewDg,
             'canUpdateCandidate' => $updateCandidate,
             'canManageOffers' => $user->hasRecruitmentPermission('recruitment.offers'),
@@ -588,10 +580,10 @@ class JobApplicationController extends Controller
             'stage_id' => $application->stage_id,
             'score' => $viewScores ? $application->score : null,
             'recommendation' => $viewAssessments ? $application->recommendation?->value : null,
-            'test_score' => $viewScores ? $application->test_score : null,
-            'dg_score' => $viewScores ? $application->dg_score : null,
+            'test_score' => $viewAssessments ? $application->test_score : null,
+            'dg_score' => $viewAssessments ? $application->dg_score : null,
             // Note globale montrée une fois le DG passé : avant, elle répète la note IA.
-            'global_score' => $viewScores && $application->dg_score !== null ? $application->globalScore($weights) : null,
+            'global_score' => $viewAssessments && $application->dg_score !== null ? $application->globalScore($weights) : null,
             'verdict' => $viewAssessments ? $application->verdict?->value : null,
             // Avancement du test, suivi depuis la colonne « En cours d'étude ».
             'test_status' => $viewAssessments ? $application->psychotest?->status() : null,

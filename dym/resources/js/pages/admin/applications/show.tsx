@@ -74,6 +74,7 @@ type Props = {
     questionnaireCatalog: import('@/types/admin').CandidateQuestionnaireCatalogItem[];
     canManageApplications: boolean;
     canViewAssessments: boolean;
+    canViewScores: boolean;
     canReviewDg: boolean;
     canUpdateCandidate: boolean;
     canManageOffers: boolean;
@@ -600,33 +601,20 @@ function Analysis({
 }
 
 /**
- * Scores alone, for the people who may see them without the candidate's
- * answers, the AI analysis or the comments.
+ * AI analysis score alone, for the people who may see it without the rest of
+ * the evaluation: analysis, test, DG appraisal and answers stay hidden.
  */
-function Scores({
-    scores,
-}: {
-    scores: NonNullable<ApplicationFile['scores']>;
-}) {
-    const items: [string, number | null][] = [
-        ['Analyse IA', scores.ai],
-        ['Test psychotechnique', scores.test],
-        ['Appréciation DG', scores.dg],
-        ['Note globale', scores.global],
-    ];
-
+function AiScore({ score }: { score: number | null }) {
     return (
-        <Section title="Notes">
-            <dl className="grid gap-3 text-sm sm:grid-cols-4">
-                {items.map(([label, score]) => (
-                    <div key={label}>
-                        <dt className="text-muted-foreground">{label}</dt>
-                        <dd className="text-lg font-semibold tabular-nums">
-                            {score === null ? '—' : `${score} / 100`}
-                        </dd>
-                    </div>
-                ))}
-            </dl>
+        <Section title="Note de l’analyse IA">
+            <p className="text-2xl font-semibold tabular-nums">
+                {score === null ? '—' : `${score} / 100`}
+            </p>
+            {score === null && (
+                <p className="text-sm text-muted-foreground">
+                    Pas encore de note : le CV n’a pas encore été analysé.
+                </p>
+            )}
         </Section>
     );
 }
@@ -641,6 +629,7 @@ export default function ApplicationShow({
     questionnaireCatalog,
     canManageApplications,
     canViewAssessments,
+    canViewScores,
     canReviewDg,
     canUpdateCandidate,
     canManageOffers,
@@ -735,8 +724,8 @@ export default function ApplicationShow({
         >
             <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
                 <div className="min-w-0 space-y-6">
-                    {application.scores && (
-                        <Scores scores={application.scores} />
+                    {canViewScores && !canViewAssessments && (
+                        <AiScore score={application.score} />
                     )}
 
                     {application.links && (
