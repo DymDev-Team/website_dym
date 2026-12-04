@@ -6,12 +6,12 @@ use App\Models\TeamInvitation;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
-test('guests are redirected to the login page', function () {
+test('guests receive not found when accessing the dashboard', function () {
     $user = User::factory()->create();
     $team = $user->currentTeam;
 
     $response = $this->get(route('dashboard'));
-    $response->assertRedirect(route('login'));
+    $response->assertNotFound();
 });
 
 test('authenticated users can visit the dashboard', function () {

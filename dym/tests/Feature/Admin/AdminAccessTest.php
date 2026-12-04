@@ -2,8 +2,10 @@
 
 use App\Models\User;
 
-test('guests are redirected to the login page', function () {
-    $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
+test('guests receive a not found page when accessing the admin', function () {
+    $this->get(route('admin.dashboard'))
+        ->assertNotFound()
+        ->assertInertia(fn ($page) => $page->component('errors/404'));
 });
 
 test('non admin users are forbidden', function () {

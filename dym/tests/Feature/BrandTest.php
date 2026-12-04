@@ -44,7 +44,7 @@ test('an admin can create a brand with its logo', function () {
 });
 
 test('guests and non-admins cannot manage brands', function () {
-    $this->get(route('admin.brands.index'))->assertRedirect(route('login'));
+    $this->get(route('admin.brands.index'))->assertNotFound();
 
     $this->actingAs(User::factory()->create())
         ->get(route('admin.brands.index'))

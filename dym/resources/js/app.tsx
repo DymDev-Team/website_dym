@@ -29,6 +29,7 @@ const publicPages = [
     'devis',
     'test-psychotechnique',
     'questionnaire-candidat',
+    'errors/404',
 ];
 
 const updateAnalytics = initializeGoogleTagManager();

@@ -15,8 +15,9 @@ test('confirm password screen can be rendered', function () {
     );
 });
 
-test('password confirmation requires authentication', function () {
+test('password confirmation requires authentication without revealing the login route', function () {
     $response = $this->get(route('password.confirm'));
 
-    $response->assertRedirect(route('login'));
+    $response->assertNotFound()
+        ->assertInertia(fn (Assert $page) => $page->component('errors/404'));
 });

@@ -94,6 +94,10 @@ return [
         'login' => '/gateway/9f3b7e2c84a6d1',
     ],
 
+    'redirects' => [
+        'password-reset' => '/',
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Fortify Routes Middleware

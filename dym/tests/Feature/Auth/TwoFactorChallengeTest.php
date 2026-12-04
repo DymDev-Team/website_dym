@@ -8,10 +8,11 @@ beforeEach(function () {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
 });
 
-test('two factor challenge redirects to login when not authenticated', function () {
+test('two factor challenge returns not found without a pending login', function () {
     $response = $this->get(route('two-factor.login'));
 
-    $response->assertRedirect(route('login'));
+    $response->assertNotFound()
+        ->assertInertia(fn (Assert $page) => $page->component('errors/404'));
 });
 
 test('two factor challenge can be rendered', function () {

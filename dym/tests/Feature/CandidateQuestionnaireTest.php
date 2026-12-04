@@ -77,7 +77,7 @@ test('an admin prepares a frozen questionnaire from catalogue and custom questio
     ]];
 
     $this->post(route('admin.applications.questionnaires.store', $application), $payload)
-        ->assertRedirect(route('login'));
+        ->assertNotFound();
 
     $this->actingAs($this->admin)
         ->post(route('admin.applications.questionnaires.store', $application), $payload)

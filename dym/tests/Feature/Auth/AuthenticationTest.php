@@ -15,7 +15,19 @@ test('login screen can be rendered', function () {
 test('login screen is not available at the default path', function () {
     expect(route('login', absolute: false))->toBe('/gateway/9f3b7e2c84a6d1');
 
-    $this->get('/login')->assertNotFound();
+    $this->get('/login')
+        ->assertNotFound()
+        ->assertInertia(fn ($page) => $page->component('errors/404'));
+});
+
+test('passkey login endpoints are not available as alternate login routes', function () {
+    $this->get(route('passkey.login-options'))
+        ->assertNotFound()
+        ->assertInertia(fn ($page) => $page->component('errors/404'));
+
+    $this->post(route('passkey.login'))
+        ->assertNotFound()
+        ->assertInertia(fn ($page) => $page->component('errors/404'));
 });
 
 test('users can authenticate using the login screen', function () {
