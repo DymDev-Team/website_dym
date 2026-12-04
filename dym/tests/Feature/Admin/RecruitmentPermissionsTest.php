@@ -256,6 +256,54 @@ test('users without the permission cannot send the links', function () {
     expect($questionnaire->refresh()->sent_at)->toBeNull();
 });
 
+test('users allowed to view scores only see the scores, without answers, analysis or comments', function () {
+    $viewer = recruitmentUser(RecruitmentRole::HumanResources);
+    $viewer->forceFill(['recruitment_permissions' => ['applications.send_links', 'applications.view_scores']])->save();
+
+    $application = JobApplication::factory()->create([
+        'score' => 82,
+        'test_score' => 70,
+        'dg_score' => 80,
+        'dg_comment' => 'Commentaire du DG',
+        'message' => 'Message du candidat',
+        'answers' => [['id' => 'q1', 'label' => 'Disponibilité', 'answer' => 'Immédiate']],
+    ]);
+    $application->assignedUsers()->attach($viewer);
+    $global = $application->globalScore(RecruitmentSetting::weights());
+
+    $this->actingAs($viewer)
+        ->get(route('admin.applications.show', $application))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('application.scores.ai', 82)
+            ->where('application.scores.test', 70)
+            ->where('application.scores.dg', 80)
+            ->where('application.scores.global', $global)
+            ->where('application.answers', null)
+            ->where('application.message', null)
+            ->where('application.analysis', null)
+            ->where('application.psychotest', null)
+            ->where('application.questionnaires', [])
+            ->where('application.dg.comment', null)
+            ->where('application.events', [])
+            ->where('canViewAssessments', false));
+
+    $this->actingAs($viewer)
+        ->get(route('admin.applications.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('canViewScores', true)
+            ->where('stages.0.applications.0.score', 82)
+            ->where('stages.0.applications.0.test_score', 70)
+            ->where('stages.0.applications.0.global_score', $global)
+            ->where('stages.0.applications.0.recommendation', null)
+            ->where('stages.0.applications.0.verdict', null));
+
+    $this->actingAs($viewer)
+        ->get(route('admin.applications.report', $application))
+        ->assertForbidden();
+});
+
 test('evaluators can submit a DG appraisal but cannot change the pipeline or verdict', function () {
     $evaluator = recruitmentUser(RecruitmentRole::Evaluator);
     $application = JobApplication::factory()->create();

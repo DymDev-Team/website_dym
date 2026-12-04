@@ -82,6 +82,7 @@ type Props = {
     perStage: number;
     canManageApplications: boolean;
     canViewAssessments: boolean;
+    canViewScores: boolean;
     canViewCandidates: boolean;
     canManageOffers: boolean;
     canManageRecruitmentSettings: boolean;
@@ -252,6 +253,7 @@ export default function Pipeline({
     perStage,
     canManageApplications,
     canViewAssessments,
+    canViewScores,
     canViewCandidates,
     canManageOffers,
     canManageRecruitmentSettings,
@@ -582,7 +584,7 @@ export default function Pipeline({
                     </Select>
                 )}
 
-                {canViewAssessments && (
+                {canViewScores && (
                     <Select
                         value={filters.sort}
                         onValueChange={(v) =>

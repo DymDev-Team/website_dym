@@ -55,6 +55,7 @@ class JobApplicationController extends Controller
         $user = $request->user();
         $viewAll = $user->hasRecruitmentPermission('applications.view_all');
         $viewAssessments = $user->hasRecruitmentPermission('applications.view_assessments');
+        $viewScores = $user->hasRecruitmentPermission('applications.view_scores');
 
         $filters = $request->validate([
             'offer' => ['nullable', 'string'],
@@ -68,6 +69,9 @@ class JobApplicationController extends Controller
         ]);
         if (! $viewAssessments) {
             $filters['recommendation'] = null;
+        }
+        // Trier par note suppose de voir les notes.
+        if (! $viewScores) {
             $filters['sort'] = 'recent';
         }
 
@@ -102,7 +106,7 @@ class JobApplicationController extends Controller
                     ->latest('id')
                     ->limit($shown($stage))
                     ->get()
-                    ->map(fn (JobApplication $application) => $this->card($application, $weights, $viewAssessments)),
+                    ->map(fn (JobApplication $application) => $this->card($application, $weights, $viewAssessments, $viewScores)),
             ]),
             'perStage' => self::PER_STAGE,
             'offers' => $user->hasRecruitmentPermission('recruitment.offers')
@@ -136,6 +140,7 @@ class JobApplicationController extends Controller
             'aiBlockedReason' => $viewAll ? $this->runner->blockedReason() : null,
             'canManageApplications' => $user->hasRecruitmentPermission('applications.manage'),
             'canViewAssessments' => $viewAssessments,
+            'canViewScores' => $viewScores,
             'canViewCandidates' => $user->hasRecruitmentPermission('candidates.view'),
             'canManageOffers' => $user->hasRecruitmentPermission('recruitment.offers'),
             'canManageRecruitmentSettings' => $user->hasRecruitmentPermission('recruitment.settings'),
@@ -152,6 +157,7 @@ class JobApplicationController extends Controller
         $viewAssessments = $user->hasRecruitmentPermission('applications.view_assessments');
         $manageApplications = $user->hasRecruitmentPermission('applications.manage');
         $sendLinks = $user->hasRecruitmentPermission('applications.send_links');
+        $viewScores = $user->hasRecruitmentPermission('applications.view_scores');
         $reviewDg = $user->hasRecruitmentPermission('applications.review_dg');
         $updateCandidate = $user->hasRecruitmentPermission('candidates.update');
         $viewAll = $user->hasRecruitmentPermission('applications.view_all');
@@ -199,7 +205,7 @@ class JobApplicationController extends Controller
                 ...$application->only(['id', 'job_offer_id', 'stage_id', 'source_id', 'cv_name', 'cv_mime', 'created_at']),
                 'message' => $viewAssessments ? $application->message : null,
                 'answers' => $viewAssessments ? $application->answers : null,
-                'score' => $viewAssessments ? $application->score : null,
+                'score' => $viewScores ? $application->score : null,
                 'recommendation' => $viewAssessments ? $application->recommendation?->value : null,
                 'candidate' => [
                     ...$application->candidate->only(['id', 'name', 'email', 'phone', 'location', 'display_name', 'years_experience', 'skills', 'profile', 'summary']),
@@ -224,7 +230,7 @@ class JobApplicationController extends Controller
                     'id' => $other->id,
                     'offer' => $other->jobOffer?->title,
                     'stage' => $other->stage->only(['name', 'color']),
-                    'score' => $viewAssessments ? $other->score : null,
+                    'score' => $viewScores ? $other->score : null,
                     'created_at' => $other->created_at,
                 ]),
                 'events' => $viewAssessments ? $application->events->map(fn (ApplicationEvent $event) => [
@@ -279,6 +285,15 @@ class JobApplicationController extends Controller
                 // Qui gère le dossier envoie depuis les sections complètes ; les
                 // autres ne reçoivent que l'état et les liens, sans questions ni réponses.
                 'links' => $sendLinks && ! $manageApplications ? $this->links($application) : null,
+                // Notes seules, sans réponses ni commentaires : les évaluations
+                // complètes les montrent déjà dans leurs sections.
+                'scores' => $viewScores && ! $viewAssessments ? [
+                    'ai' => $application->score,
+                    'test' => $application->test_score,
+                    'dg' => $application->dg_score,
+                    // Comme sur le pipeline : avant le DG, elle répèterait la note IA.
+                    'global' => $application->dg_score === null ? null : $application->globalScore(RecruitmentSetting::weights()),
+                ] : null,
             ],
             'matchedOffers' => $matchedOffers,
             'stages' => RecruitmentStage::query()->ordered()->get()->map(fn (RecruitmentStage $stage) => [
@@ -564,19 +579,19 @@ class JobApplicationController extends Controller
      * @param  array{ai: int, test: int, dg: int}  $weights
      * @return array<string, mixed>
      */
-    private function card(JobApplication $application, array $weights, bool $viewAssessments): array
+    private function card(JobApplication $application, array $weights, bool $viewAssessments, bool $viewScores): array
     {
         $candidate = $application->candidate;
 
         return [
             'id' => $application->id,
             'stage_id' => $application->stage_id,
-            'score' => $viewAssessments ? $application->score : null,
+            'score' => $viewScores ? $application->score : null,
             'recommendation' => $viewAssessments ? $application->recommendation?->value : null,
-            'test_score' => $viewAssessments ? $application->test_score : null,
-            'dg_score' => $viewAssessments ? $application->dg_score : null,
+            'test_score' => $viewScores ? $application->test_score : null,
+            'dg_score' => $viewScores ? $application->dg_score : null,
             // Note globale montrée une fois le DG passé : avant, elle répète la note IA.
-            'global_score' => $viewAssessments && $application->dg_score !== null ? $application->globalScore($weights) : null,
+            'global_score' => $viewScores && $application->dg_score !== null ? $application->globalScore($weights) : null,
             'verdict' => $viewAssessments ? $application->verdict?->value : null,
             // Avancement du test, suivi depuis la colonne « En cours d'étude ».
             'test_status' => $viewAssessments ? $application->psychotest?->status() : null,

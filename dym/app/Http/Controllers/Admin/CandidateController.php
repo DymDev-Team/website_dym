@@ -27,7 +27,7 @@ class CandidateController extends Controller
         $user = $request->user();
         $profileOnly = ! $user->hasFullCandidateAccess()
             && $user->hasRecruitmentPermission('candidates.view_profile_only');
-        $viewAssessments = $user->hasRecruitmentPermission('applications.view_assessments');
+        $viewScores = $user->hasRecruitmentPermission('applications.view_scores');
 
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
@@ -71,7 +71,7 @@ class CandidateController extends Controller
                     'id' => $application->id,
                     'offer' => $application->jobOffer?->title,
                     'stage' => $application->stage->only(['name', 'color']),
-                    'score' => $viewAssessments ? $application->score : null,
+                    'score' => $viewScores ? $application->score : null,
                 ]),
                 'cv_files' => $profileOnly ? $candidate->applications->map(fn (JobApplication $application) => [
                     'id' => $application->id,

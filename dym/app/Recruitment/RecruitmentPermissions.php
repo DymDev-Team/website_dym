@@ -15,6 +15,7 @@ class RecruitmentPermissions
             'applications.manage' => 'Gérer le pipeline et les candidatures',
             'applications.send_links' => 'Voir les coordonnées du candidat, préparer et envoyer le questionnaire et le test',
             'applications.view_assessments' => 'Consulter les tests, réponses et évaluations',
+            'applications.view_scores' => 'Consulter les notes seulement (IA, test, DG), sans les réponses',
             'applications.review_dg' => 'Rédiger l’appréciation DG',
             'candidates.view' => 'Consulter les profils candidats',
             'candidates.view_profile_only' => 'Consulter les informations candidat limitées (RH)',

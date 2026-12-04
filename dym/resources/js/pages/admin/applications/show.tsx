@@ -599,6 +599,38 @@ function Analysis({
     );
 }
 
+/**
+ * Scores alone, for the people who may see them without the candidate's
+ * answers, the AI analysis or the comments.
+ */
+function Scores({
+    scores,
+}: {
+    scores: NonNullable<ApplicationFile['scores']>;
+}) {
+    const items: [string, number | null][] = [
+        ['Analyse IA', scores.ai],
+        ['Test psychotechnique', scores.test],
+        ['Appréciation DG', scores.dg],
+        ['Note globale', scores.global],
+    ];
+
+    return (
+        <Section title="Notes">
+            <dl className="grid gap-3 text-sm sm:grid-cols-4">
+                {items.map(([label, score]) => (
+                    <div key={label}>
+                        <dt className="text-muted-foreground">{label}</dt>
+                        <dd className="text-lg font-semibold tabular-nums">
+                            {score === null ? '—' : `${score} / 100`}
+                        </dd>
+                    </div>
+                ))}
+            </dl>
+        </Section>
+    );
+}
+
 export default function ApplicationShow({
     application,
     matchedOffers,
@@ -703,6 +735,10 @@ export default function ApplicationShow({
         >
             <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
                 <div className="min-w-0 space-y-6">
+                    {application.scores && (
+                        <Scores scores={application.scores} />
+                    )}
+
                     {application.links && (
                         <CandidateLinksSection
                             application={application}
