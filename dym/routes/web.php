@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CareerController;
+use App\Http\Controllers\CandidateQuestionnaireController;
 use App\Http\Controllers\CookieConsentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LegalPageController;
@@ -39,6 +40,9 @@ Route::post('devis', [QuoteController::class, 'store'])->middleware('throttle:5,
 Route::post('cookie-consent', [CookieConsentController::class, 'store'])->middleware('throttle:20,1')->name('cookie-consent.store');
 
 Route::post('carriere/candidature', [CareerController::class, 'apply'])->middleware('throttle:5,10')->name('careers.apply');
+
+Route::get('questionnaire-candidat/{token}', [CandidateQuestionnaireController::class, 'show'])->middleware('throttle:120,1')->name('candidate-questionnaire.show');
+Route::post('questionnaire-candidat/{token}', [CandidateQuestionnaireController::class, 'submit'])->middleware('throttle:20,1')->name('candidate-questionnaire.submit');
 
 // Test psychotechnique, ouvert par le lien personnel envoyé au candidat.
 Route::get('test-psychotechnique/{token}', [PsychotestController::class, 'show'])->middleware('throttle:120,1')->name('psychotest.show');

@@ -12,6 +12,8 @@ enum ApplicationEventType: string
     case EmailSent = 'email_sent';
     case PsychotestSent = 'psychotest_sent';
     case PsychotestCompleted = 'psychotest_completed';
+    case QuestionnaireSent = 'questionnaire_sent';
+    case QuestionnaireCompleted = 'questionnaire_completed';
     case DgReviewed = 'dg_reviewed';
     case Verdict = 'verdict';
     case AnalysisRequested = 'analysis_requested';

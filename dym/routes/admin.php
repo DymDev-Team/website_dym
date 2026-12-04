@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AnalysisQueueController;
 use App\Http\Controllers\Admin\ApplicationEmailController;
 use App\Http\Controllers\Admin\BrandController;
 use App\Http\Controllers\Admin\CandidateController;
+use App\Http\Controllers\Admin\CandidateQuestionnaireController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DgReviewController;
 use App\Http\Controllers\Admin\EquipmentController;
@@ -56,6 +57,8 @@ Route::prefix('admin')
         Route::get('applications/{application}/report', [JobApplicationController::class, 'report'])->name('applications.report');
         Route::post('applications/{application}/analyze', [JobApplicationController::class, 'analyze'])->name('applications.analyze');
         Route::post('applications/{application}/notes', [JobApplicationController::class, 'note'])->name('applications.notes.store');
+        Route::post('applications/{application}/questionnaires', [CandidateQuestionnaireController::class, 'store'])->name('applications.questionnaires.store');
+        Route::post('applications/{application}/questionnaires/{questionnaire}/send', [CandidateQuestionnaireController::class, 'send'])->name('applications.questionnaires.send');
         Route::get('applications/{application}/email', [ApplicationEmailController::class, 'draft'])->name('applications.email.draft');
         Route::post('applications/{application}/email', [ApplicationEmailController::class, 'send'])->middleware('throttle:30,1')->name('applications.email.send');
         Route::post('applications/{application}/psychotest', [PsychotestController::class, 'prepare'])->name('applications.psychotest.prepare');

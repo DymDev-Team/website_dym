@@ -312,6 +312,8 @@ export type ApplicationEvent = {
         | 'email_sent'
         | 'psychotest_sent'
         | 'psychotest_completed'
+        | 'questionnaire_sent'
+        | 'questionnaire_completed'
         | 'dg_reviewed'
         | 'verdict';
     data: Record<string, string | number | boolean | null> | null;
@@ -382,6 +384,7 @@ export type ApplicationFile = {
     }[];
     events: ApplicationEvent[];
     psychotest: Psychotest | null;
+    questionnaires: CandidateQuestionnaire[];
     dg: {
         criteria: string[];
         review: { criterion: string; score: number }[] | null;
@@ -398,6 +401,30 @@ export type ApplicationFile = {
             at: string | null;
         } | null;
     };
+};
+
+export type CandidateQuestionnaireQuestion = {
+    id: string;
+    text: string;
+    source: 'standard' | 'custom';
+};
+
+export type CandidateQuestionnaire = {
+    id: number;
+    status: 'draft' | 'sent' | 'expired' | 'completed';
+    questions: CandidateQuestionnaireQuestion[];
+    answers: Record<string, string> | null;
+    sent_at: string | null;
+    expires_at: string | null;
+    completed_at: string | null;
+    url: string;
+    whatsapp_url: string | null;
+};
+
+export type CandidateQuestionnaireCatalogItem = {
+    id: string;
+    section: string;
+    text: string;
 };
 
 export type PsychotestQuestion = {

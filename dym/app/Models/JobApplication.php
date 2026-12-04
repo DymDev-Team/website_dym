@@ -195,6 +195,16 @@ class JobApplication extends Model
     }
 
     /**
+     * Questionnaires sent after interviews, including their frozen history.
+     *
+     * @return HasMany<CandidateQuestionnaire, $this>
+     */
+    public function questionnaires(): HasMany
+    {
+        return $this->hasMany(CandidateQuestionnaire::class);
+    }
+
+    /**
      * @return HasMany<ApplicationAnalysis, $this>
      */
     public function analyses(): HasMany

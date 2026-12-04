@@ -18,6 +18,8 @@ use App\Models\RecruitmentSetting;
 use App\Models\RecruitmentStage;
 use App\Recruitment\AnalysisRunner;
 use App\Recruitment\ApplicationIntake;
+use App\Recruitment\CandidateQuestionnaireCatalog;
+use App\Recruitment\CandidateQuestionnaireInvitation;
 use App\Recruitment\PsychotestInvitation;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -124,6 +126,7 @@ class JobApplicationController extends Controller
             'addedBy:id,name',
             'dgReviewedBy:id,name',
             'psychotest',
+            'questionnaires' => fn ($query) => $query->latest(),
             'latestAnalysis',
             'latestCompletedAnalysis.jobOffer:id,title',
             'events' => fn ($query) => $query->with('user:id,name')->latest()->latest('id'),
@@ -173,6 +176,21 @@ class JobApplicationController extends Controller
                     'created_at' => $event->created_at,
                 ]),
                 'psychotest' => $this->psychotest($application),
+                'questionnaires' => $application->questionnaires->map(function ($questionnaire) use ($application) {
+                    $questionnaire->setRelation('application', $application);
+
+                    return [
+                        'id' => $questionnaire->id,
+                        'status' => $questionnaire->status(),
+                        'questions' => $questionnaire->questions,
+                        'answers' => $questionnaire->answers,
+                        'sent_at' => $questionnaire->sent_at,
+                        'expires_at' => $questionnaire->expires_at,
+                        'completed_at' => $questionnaire->completed_at,
+                        'url' => $questionnaire->url(),
+                        'whatsapp_url' => CandidateQuestionnaireInvitation::whatsappUrl($questionnaire),
+                    ];
+                }),
                 'dg' => [
                     'criteria' => RecruitmentSetting::values()['dg_criteria'],
                     'review' => $application->dg_review,
@@ -200,6 +218,7 @@ class JobApplicationController extends Controller
             'sources' => RecruitmentOption::query()->ofType(RecruitmentOptionType::Source)->get(['id', 'label']),
             'recommendations' => $this->recommendationOptions(),
             'aiBlockedReason' => $this->runner->blockedReason(),
+            'questionnaireCatalog' => CandidateQuestionnaireCatalog::questions(),
         ]);
     }
 

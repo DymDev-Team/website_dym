@@ -18,6 +18,7 @@ import {
     PsychotestSection,
 } from '@/components/admin/assessment-sections';
 import CandidateEmailDialog from '@/components/admin/candidate-email-dialog';
+import CandidateQuestionnaireSection from '@/components/admin/candidate-questionnaire-section';
 import DeleteButton from '@/components/admin/delete-button';
 import Field from '@/components/admin/field';
 import {
@@ -69,6 +70,7 @@ type Props = {
     offers: { id: number; title: string }[];
     sources: Labelled[];
     aiBlockedReason: string | null;
+    questionnaireCatalog: import('@/types/admin').CandidateQuestionnaireCatalogItem[];
 };
 
 const NONE = 'none';
@@ -516,6 +518,7 @@ export default function ApplicationShow({
     offers,
     sources,
     aiBlockedReason,
+    questionnaireCatalog,
 }: Props) {
     const { candidate } = application;
     const profile = candidate.profile;
@@ -606,6 +609,11 @@ export default function ApplicationShow({
                     <PsychotestSection
                         application={application}
                         aiBlockedReason={aiBlockedReason}
+                    />
+
+                    <CandidateQuestionnaireSection
+                        application={application}
+                        catalog={questionnaireCatalog}
                     />
 
                     <DgSection
