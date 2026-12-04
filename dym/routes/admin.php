@@ -87,15 +87,19 @@ Route::prefix('admin')
             Route::post('applications/{application}/analyze', [JobApplicationController::class, 'analyze'])->name('applications.analyze');
             Route::post('applications/{application}/notes', [JobApplicationController::class, 'note'])->name('applications.notes.store');
             Route::post('applications/{application}/questionnaires', [CandidateQuestionnaireController::class, 'store'])->name('applications.questionnaires.store');
-            Route::post('applications/{application}/questionnaires/{questionnaire}/send', [CandidateQuestionnaireController::class, 'send'])->name('applications.questionnaires.send');
             Route::get('applications/{application}/email', [ApplicationEmailController::class, 'draft'])->name('applications.email.draft');
             Route::post('applications/{application}/email', [ApplicationEmailController::class, 'send'])->middleware('throttle:30,1')->name('applications.email.send');
             Route::post('applications/{application}/psychotest', [PsychotestController::class, 'prepare'])->name('applications.psychotest.prepare');
             Route::put('applications/{application}/psychotest', [PsychotestController::class, 'update'])->name('applications.psychotest.update');
-            Route::post('applications/{application}/psychotest/send', [PsychotestController::class, 'send'])->name('applications.psychotest.send');
             Route::delete('applications/{application}/psychotest', [PsychotestController::class, 'destroy'])->name('applications.psychotest.destroy');
             Route::patch('applications/{application}', [JobApplicationController::class, 'update'])->name('applications.update');
             Route::post('applications', [JobApplicationController::class, 'store'])->name('applications.store');
+        });
+
+        // Liens du questionnaire et du test, préparés par l'équipe, transmis au candidat.
+        Route::middleware('recruitment.permission:applications.send_links,application')->group(function () {
+            Route::post('applications/{application}/questionnaires/{questionnaire}/send', [CandidateQuestionnaireController::class, 'send'])->name('applications.questionnaires.send');
+            Route::post('applications/{application}/psychotest/send', [PsychotestController::class, 'send'])->name('applications.psychotest.send');
         });
 
         Route::get('applications/{application}/report', [JobApplicationController::class, 'report'])->middleware('recruitment.permission:applications.view_assessments,application')->name('applications.report');

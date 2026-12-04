@@ -2,7 +2,9 @@
 
 use App\Enums\RecruitmentRole;
 use App\Models\Candidate;
+use App\Models\CandidateQuestionnaire;
 use App\Models\JobApplication;
+use App\Models\Psychotest;
 use App\Models\RecruitmentSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
@@ -82,6 +84,83 @@ test('RH users only receive assigned candidate profiles and can download only as
     $this->actingAs($hr)->get(route('admin.applications.cv', $assigned))->assertOk();
     $this->actingAs($hr)->get(route('admin.applications.cv', $unassigned))->assertNotFound();
     $this->actingAs($hr)->get(route('admin.applications.show', $assigned))->assertForbidden();
+});
+
+test('users allowed to send links see the candidate and send both links, without scores or answers', function () {
+    $sender = recruitmentUser(RecruitmentRole::HumanResources);
+    $sender->forceFill(['recruitment_permissions' => ['candidates.view_profile_only', 'candidates.cv', 'applications.send_links']])->save();
+
+    $candidate = Candidate::factory()->create(['name' => 'Awa Koné', 'email' => 'awa@example.com', 'phone' => '07 00 00 00 00']);
+    $assigned = JobApplication::factory()->for($candidate)->create(['score' => 82]);
+    $unassigned = JobApplication::factory()->create();
+    $assigned->assignedUsers()->attach($sender);
+
+    $questionnaire = $assigned->questionnaires()->create([
+        'token' => CandidateQuestionnaire::newToken(),
+        'questions' => [['id' => 'availability', 'text' => 'Quand pouvez-vous commencer ?', 'source' => 'standard']],
+    ]);
+    Psychotest::query()->create([
+        'job_application_id' => $assigned->id,
+        'token' => Psychotest::newToken(),
+        'questions' => [['id' => 'q1', 'text' => 'Combien font 2 + 2 ?', 'options' => ['4', '5', '6', '7'], 'answer' => 0, 'category' => 'Calcul', 'source' => 'offer']],
+        'question_seconds' => 45,
+        'duration_minutes' => 1,
+    ]);
+
+    $this->actingAs($sender)
+        ->get(route('admin.applications.show', $assigned))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('application.candidate.name', 'Awa Koné')
+            ->where('application.candidate.email', 'awa@example.com')
+            ->where('application.score', null)
+            ->where('application.psychotest', null)
+            ->where('application.questionnaires', [])
+            ->where('application.links.questionnaires.0.id', $questionnaire->id)
+            ->where('application.links.questionnaires.0.status', 'draft')
+            ->where('application.links.questionnaires.0.url', $questionnaire->url())
+            ->missing('application.links.questionnaires.0.questions')
+            ->where('application.links.psychotest.status', 'draft')
+            ->where('application.links.psychotest.questions_count', 1)
+            ->missing('application.links.psychotest.questions')
+            ->where('canManageApplications', false));
+
+    $this->actingAs($sender)
+        ->post(route('admin.applications.questionnaires.send', [$assigned, $questionnaire]), ['channel' => 'link'])
+        ->assertRedirect();
+    $this->actingAs($sender)
+        ->post(route('admin.applications.psychotest.send', $assigned), ['channel' => 'link'])
+        ->assertRedirect();
+
+    expect($questionnaire->refresh()->sent_at)->not->toBeNull()
+        ->and($assigned->psychotest()->sole()->sent_at)->not->toBeNull();
+
+    $this->actingAs($sender)->get(route('admin.applications.show', $unassigned))->assertNotFound();
+    $this->actingAs($sender)
+        ->post(route('admin.applications.psychotest.send', $unassigned), ['channel' => 'link'])
+        ->assertNotFound();
+    $this->actingAs($sender)
+        ->patch(route('admin.applications.update', $assigned), ['stage_id' => $assigned->stage_id])
+        ->assertForbidden();
+    $this->actingAs($sender)
+        ->post(route('admin.applications.psychotest.prepare', $assigned))
+        ->assertForbidden();
+});
+
+test('users without the permission cannot send the links', function () {
+    $hr = recruitmentUser(RecruitmentRole::HumanResources);
+    $application = JobApplication::factory()->create();
+    $application->assignedUsers()->attach($hr);
+    $questionnaire = $application->questionnaires()->create([
+        'token' => CandidateQuestionnaire::newToken(),
+        'questions' => [['id' => 'availability', 'text' => 'Quand pouvez-vous commencer ?', 'source' => 'standard']],
+    ]);
+
+    $this->actingAs($hr)
+        ->post(route('admin.applications.questionnaires.send', [$application, $questionnaire]), ['channel' => 'link'])
+        ->assertForbidden();
+
+    expect($questionnaire->refresh()->sent_at)->toBeNull();
 });
 
 test('evaluators can submit a DG appraisal but cannot change the pipeline or verdict', function () {

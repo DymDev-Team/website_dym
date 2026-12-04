@@ -140,7 +140,7 @@ export type JobOffer = Timestamps & {
 
 export type Criterion = { name: string; weight: number; essential: boolean };
 
-export type QuestionType = 'text' | 'textarea' | 'choice' | 'yes_no' | 'number';
+export type QuestionType = "text" | "textarea" | "choice" | "yes_no" | "number";
 
 export type OfferQuestion = {
     id: string;
@@ -168,7 +168,7 @@ export type SourcingMatch = {
     };
 };
 
-export type QuoteStatus = 'new' | 'in_progress' | 'quoted' | 'won' | 'lost';
+export type QuoteStatus = "new" | "in_progress" | "quoted" | "won" | "lost";
 
 export type QuoteStatusOption = { value: QuoteStatus; label: string };
 
@@ -189,9 +189,9 @@ export type QuoteRequest = Timestamps & {
 
 export type Option = { value: string; label: string };
 
-export type StageKind = 'open' | 'hired' | 'rejected';
+export type StageKind = "open" | "hired" | "rejected";
 
-export type StageRole = 'review' | 'psychotest' | 'dg_review';
+export type StageRole = "review" | "psychotest" | "dg_review";
 
 export type RecruitmentStage = {
     id: number;
@@ -202,16 +202,12 @@ export type RecruitmentStage = {
     has_email?: boolean;
 };
 
-export type Recommendation = 'priority' | 'consider' | 'not_matching';
+export type Recommendation = "priority" | "consider" | "not_matching";
 
-export type Verdict = 'hire' | 'discuss' | 'reject';
+export type Verdict = "hire" | "discuss" | "reject";
 
 export type AnalysisStatus =
-    | 'pending'
-    | 'processing'
-    | 'completed'
-    | 'failed'
-    | 'skipped';
+    "pending" | "processing" | "completed" | "failed" | "skipped";
 
 export type Labelled = { id: number; label: string };
 
@@ -224,7 +220,7 @@ export type PipelineCard = {
     dg_score: number | null;
     global_score: number | null;
     verdict: Verdict | null;
-    test_status: 'draft' | 'sent' | 'started' | 'expired' | 'completed' | null;
+    test_status: "draft" | "sent" | "started" | "expired" | "completed" | null;
     viewed: boolean;
     created_at: string;
     analysis_status: AnalysisStatus | null;
@@ -283,7 +279,7 @@ export type AnalysisResult = {
     // Absents des analyses faites avant leur introduction.
     research?: {
         subject: string;
-        kind: 'school' | 'company' | 'other';
+        kind: "school" | "company" | "other";
         finding: string;
         source_url: string | null;
     }[];
@@ -299,23 +295,23 @@ export type AnalysisResult = {
 export type ApplicationEvent = {
     id: number;
     type:
-        | 'received'
-        | 'added_manually'
-        | 'sourced'
-        | 'stage_changed'
-        | 'note'
-        | 'analysis_requested'
-        | 'analysis_completed'
-        | 'analysis_failed'
-        | 'candidate_merged'
-        | 'contacts_exported'
-        | 'email_sent'
-        | 'psychotest_sent'
-        | 'psychotest_completed'
-        | 'questionnaire_sent'
-        | 'questionnaire_completed'
-        | 'dg_reviewed'
-        | 'verdict';
+        | "received"
+        | "added_manually"
+        | "sourced"
+        | "stage_changed"
+        | "note"
+        | "analysis_requested"
+        | "analysis_completed"
+        | "analysis_failed"
+        | "candidate_merged"
+        | "contacts_exported"
+        | "email_sent"
+        | "psychotest_sent"
+        | "psychotest_completed"
+        | "questionnaire_sent"
+        | "questionnaire_completed"
+        | "dg_reviewed"
+        | "verdict";
     data: Record<string, string | number | boolean | null> | null;
     user: string | null;
     created_at: string;
@@ -343,18 +339,18 @@ export type ApplicationFile = {
         years_experience: number | null;
         skills: string[] | null;
         profile: Pick<
-            AnalysisResult['profile'],
-            | 'headline'
-            | 'languages'
-            | 'certifications'
-            | 'education'
-            | 'experiences'
+            AnalysisResult["profile"],
+            | "headline"
+            | "languages"
+            | "certifications"
+            | "education"
+            | "experiences"
         > | null;
         summary: string | null;
         seniority: string | null;
         job_family: string | null;
     };
-    job_offer: Pick<JobOffer, 'id' | 'title' | 'slug'> | null;
+    job_offer: Pick<JobOffer, "id" | "title" | "slug"> | null;
     source: string | null;
     added_by: string | null;
     // Dernière analyse réussie : reste affichée pendant une nouvelle analyse.
@@ -378,13 +374,15 @@ export type ApplicationFile = {
     other_applications: {
         id: number;
         offer: string | null;
-        stage: Pick<RecruitmentStage, 'name' | 'color'>;
+        stage: Pick<RecruitmentStage, "name" | "color">;
         score: number | null;
         created_at: string;
     }[];
     events: ApplicationEvent[];
     psychotest: Psychotest | null;
     questionnaires: CandidateQuestionnaire[];
+    // Liens à transmettre, pour qui les envoie sans gérer le dossier.
+    links: CandidateLinks | null;
     dg: {
         criteria: string[];
         review: { criterion: string; score: number }[] | null;
@@ -406,12 +404,12 @@ export type ApplicationFile = {
 export type CandidateQuestionnaireQuestion = {
     id: string;
     text: string;
-    source: 'standard' | 'custom';
+    source: "standard" | "custom";
 };
 
 export type CandidateQuestionnaire = {
     id: number;
-    status: 'draft' | 'sent' | 'expired' | 'completed';
+    status: "draft" | "sent" | "expired" | "completed";
     questions: CandidateQuestionnaireQuestion[];
     answers: Record<string, string> | null;
     sent_at: string | null;
@@ -419,6 +417,29 @@ export type CandidateQuestionnaire = {
     completed_at: string | null;
     url: string;
     whatsapp_url: string | null;
+};
+
+export type CandidateLink = {
+    questions_count: number;
+    sent_at: string | null;
+    expires_at: string | null;
+    completed_at: string | null;
+    // Donnés seulement tant que le lien peut encore être envoyé.
+    url: string | null;
+    whatsapp_url: string | null;
+};
+
+export type CandidateLinks = {
+    questionnaires: (CandidateLink & {
+        id: number;
+        status: CandidateQuestionnaire["status"];
+    })[];
+    psychotest:
+        | (CandidateLink & {
+              status: Psychotest["status"];
+              question_seconds: number;
+          })
+        | null;
 };
 
 export type CandidateQuestionnaireCatalogItem = {
@@ -434,11 +455,11 @@ export type PsychotestQuestion = {
     options: string[];
     answer: number;
     category: string;
-    source: 'offer' | 'candidate' | 'manual';
+    source: "offer" | "candidate" | "manual";
 };
 
 export type Psychotest = {
-    status: 'draft' | 'sent' | 'started' | 'completed' | 'expired';
+    status: "draft" | "sent" | "started" | "completed" | "expired";
     questions: PsychotestQuestion[];
     answers: Record<string, number | null> | null;
     score: number | null;
@@ -447,7 +468,7 @@ export type Psychotest = {
     current: number;
     exits: number;
     away_seconds: number;
-    stopped_reason: 'exits' | null;
+    stopped_reason: "exits" | null;
     minutes: number | null;
     sent_at: string | null;
     expires_at: string | null;
@@ -471,7 +492,7 @@ export type CandidateRow = {
     applications: {
         id: number;
         offer: string | null;
-        stage: Pick<RecruitmentStage, 'name' | 'color'>;
+        stage: Pick<RecruitmentStage, "name" | "color">;
         score: number | null;
     }[];
     cv_files: {
@@ -487,7 +508,7 @@ export type MediaItem = {
     url: string;
     name: string;
     folder: string;
-    source: 'site' | 'upload';
+    source: "site" | "upload";
     size: number;
     modified: number;
     used_by: string[];

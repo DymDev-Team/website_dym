@@ -78,9 +78,17 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
         $permissions = $this->effectiveRecruitmentPermissions();
 
+        // Envoyer les liens suppose d'ouvrir le dossier pour y voir le candidat.
         if ($permission === 'applications.view') {
             return in_array('applications.view_all', $permissions, true)
-                || in_array('applications.view_assigned', $permissions, true);
+                || in_array('applications.view_assigned', $permissions, true)
+                || in_array('applications.send_links', $permissions, true);
+        }
+
+        // Qui gère les dossiers envoie déjà les liens.
+        if ($permission === 'applications.send_links') {
+            return in_array('applications.send_links', $permissions, true)
+                || in_array('applications.manage', $permissions, true);
         }
 
         if ($permission === 'candidates.view') {
@@ -125,6 +133,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         }
 
         return ($this->hasRecruitmentPermission('applications.view_assigned')
+                || $this->hasRecruitmentPermission('applications.send_links')
                 || $this->hasRecruitmentPermission('candidates.view_profile_only'))
             && $this->assignedApplications()->whereKey($application->getKey())->exists();
     }

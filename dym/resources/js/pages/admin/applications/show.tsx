@@ -1,4 +1,4 @@
-import { Form, Link, router } from '@inertiajs/react';
+import { Form, Link, router } from "@inertiajs/react";
 import {
     AlertTriangle,
     Download,
@@ -9,37 +9,38 @@ import {
     Phone,
     RefreshCw,
     Sparkles,
-} from 'lucide-react';
-import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
-import AdminPage from '@/components/admin/admin-page';
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import AdminPage from "@/components/admin/admin-page";
 import {
     DgSection,
     PsychotestSection,
-} from '@/components/admin/assessment-sections';
-import CandidateEmailDialog from '@/components/admin/candidate-email-dialog';
-import CandidateQuestionnaireSection from '@/components/admin/candidate-questionnaire-section';
-import DeleteButton from '@/components/admin/delete-button';
-import Field from '@/components/admin/field';
+} from "@/components/admin/assessment-sections";
+import CandidateEmailDialog from "@/components/admin/candidate-email-dialog";
+import CandidateLinksSection from "@/components/admin/candidate-links-section";
+import CandidateQuestionnaireSection from "@/components/admin/candidate-questionnaire-section";
+import DeleteButton from "@/components/admin/delete-button";
+import Field from "@/components/admin/field";
 import {
     RecommendationBadge,
     ScoreBadge,
     StageDot,
     useAnalysisDriver,
-} from '@/components/admin/recruitment';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+} from "@/components/admin/recruitment";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from '@/components/ui/select';
-import { Spinner } from '@/components/ui/spinner';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Textarea } from '@/components/ui/textarea';
+} from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
 import {
     analyze,
     cv,
@@ -48,20 +49,20 @@ import {
     report,
     show,
     update,
-} from '@/routes/admin/applications';
-import { store as storeNote } from '@/routes/admin/applications/notes';
+} from "@/routes/admin/applications";
+import { store as storeNote } from "@/routes/admin/applications/notes";
 import {
     destroy as destroyCandidate,
     update as updateCandidate,
-} from '@/routes/admin/candidates';
-import { edit as editOffer } from '@/routes/admin/job-offers';
-import { edit as settings } from '@/routes/admin/recruitment/settings';
+} from "@/routes/admin/candidates";
+import { edit as editOffer } from "@/routes/admin/job-offers";
+import { edit as settings } from "@/routes/admin/recruitment/settings";
 import type {
     ApplicationEvent,
     ApplicationFile,
     Labelled,
     RecruitmentStage,
-} from '@/types/admin';
+} from "@/types/admin";
 
 type Props = {
     application: ApplicationFile;
@@ -70,7 +71,7 @@ type Props = {
     offers: { id: number; title: string }[];
     sources: Labelled[];
     aiBlockedReason: string | null;
-    questionnaireCatalog: import('@/types/admin').CandidateQuestionnaireCatalogItem[];
+    questionnaireCatalog: import("@/types/admin").CandidateQuestionnaireCatalogItem[];
     canManageApplications: boolean;
     canViewAssessments: boolean;
     canReviewDg: boolean;
@@ -82,16 +83,16 @@ type Props = {
     assignableUsers: { id: number; name: string; email: string }[];
 };
 
-const NONE = 'none';
+const NONE = "none";
 
-const dateTime = new Intl.DateTimeFormat('fr-FR', {
-    dateStyle: 'long',
-    timeStyle: 'short',
+const dateTime = new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "long",
+    timeStyle: "short",
 });
 
-const money = new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'USD',
+const money = new Intl.NumberFormat("fr-FR", {
+    style: "currency",
+    currency: "USD",
     maximumFractionDigits: 3,
 });
 
@@ -151,7 +152,7 @@ function AssignmentPanel({
     applicationId,
     assignedUsers,
     assignableUsers,
-}: Pick<Props, 'assignedUsers' | 'assignableUsers'> & {
+}: Pick<Props, "assignedUsers" | "assignableUsers"> & {
     applicationId: number;
 }) {
     const [selected, setSelected] = useState(
@@ -220,27 +221,27 @@ function eventLabel(event: ApplicationEvent): ReactNode {
     const data = event.data ?? {};
 
     switch (event.type) {
-        case 'received':
-            return 'Candidature reçue depuis le site';
-        case 'added_manually':
-            return 'CV ajouté depuis l’admin';
-        case 'sourced':
+        case "received":
+            return "Candidature reçue depuis le site";
+        case "added_manually":
+            return "CV ajouté depuis l’admin";
+        case "sourced":
             return data.score === null || data.score === undefined
-                ? 'Ajouté depuis la base de CV'
+                ? "Ajouté depuis la base de CV"
                 : `Ajouté depuis la base de CV (correspondance ${data.score} / 100)`;
-        case 'stage_changed':
-            if (data.reason === 'psychotest') {
+        case "stage_changed":
+            if (data.reason === "psychotest") {
                 return `Étape : ${data.from} → ${data.to} (automatique, test terminé)`;
             }
 
             return data.auto
                 ? `Étape : ${data.from} → ${data.to} (automatique, note IA ${data.score})`
                 : `Étape : ${data.from} → ${data.to}`;
-        case 'email_sent':
+        case "email_sent":
             return (
                 <details>
                     <summary className="cursor-pointer">
-                        E-mail envoyé{data.stage ? ` (${data.stage})` : ''} :{' '}
+                        E-mail envoyé{data.stage ? ` (${data.stage})` : ""} :{" "}
                         {data.subject}
                     </summary>
                     <span className="mt-1 block whitespace-pre-line text-foreground">
@@ -248,44 +249,44 @@ function eventLabel(event: ApplicationEvent): ReactNode {
                     </span>
                 </details>
             );
-        case 'psychotest_sent':
+        case "psychotest_sent":
             return `Test psychotechnique envoyé (${
-                { whatsapp: 'WhatsApp', email: 'e-mail', link: 'lien copié' }[
+                { whatsapp: "WhatsApp", email: "e-mail", link: "lien copié" }[
                     String(data.channel)
                 ] ?? data.channel
             })`;
-        case 'psychotest_completed':
-            return data.stopped === 'exits'
+        case "psychotest_completed":
+            return data.stopped === "exits"
                 ? `Test psychotechnique arrêté (sorties de page) : ${data.score} / 100`
-                : `Test psychotechnique terminé : ${data.score} / 100 en ${data.minutes} min${data.exits ? `, ${data.exits} sortie de page` : ''}`;
-        case 'dg_reviewed':
+                : `Test psychotechnique terminé : ${data.score} / 100 en ${data.minutes} min${data.exits ? `, ${data.exits} sortie de page` : ""}`;
+        case "dg_reviewed":
             return `Appréciation DG : ${data.score} / 100`;
-        case 'verdict':
+        case "verdict":
             return `Avis de l’IA : ${data.label}`;
-        case 'note':
+        case "note":
             return (
                 <span className="whitespace-pre-line text-foreground">
                     {data.body}
                 </span>
             );
-        case 'analysis_requested':
-            return 'Analyse IA demandée';
-        case 'analysis_completed':
+        case "analysis_requested":
+            return "Analyse IA demandée";
+        case "analysis_completed":
             return data.score === null || data.score === undefined
-                ? 'Analyse IA terminée'
+                ? "Analyse IA terminée"
                 : `Analyse IA terminée : ${data.score} / 100`;
-        case 'analysis_failed':
+        case "analysis_failed":
             return `Analyse IA en échec : ${data.error}`;
-        case 'candidate_merged':
-            return 'Rattaché à la fiche existante du candidat (même e-mail)';
-        case 'contacts_exported':
-            if (data.action === 'whatsapp') {
-                return `Infos envoyées par WhatsApp${data.recipient ? ` au ${data.recipient}` : ''} (sélection du pipeline)`;
+        case "candidate_merged":
+            return "Rattaché à la fiche existante du candidat (même e-mail)";
+        case "contacts_exported":
+            if (data.action === "whatsapp") {
+                return `Infos envoyées par WhatsApp${data.recipient ? ` au ${data.recipient}` : ""} (sélection du pipeline)`;
             }
 
-            return data.action === 'copy'
-                ? 'Coordonnées copiées (sélection du pipeline)'
-                : 'Coordonnées exportées en CSV (sélection du pipeline)';
+            return data.action === "copy"
+                ? "Coordonnées copiées (sélection du pipeline)"
+                : "Coordonnées exportées en CSV (sélection du pipeline)";
     }
 }
 
@@ -296,15 +297,15 @@ function Analysis({
     canManageApplications,
 }: Pick<
     Props,
-    | 'application'
-    | 'matchedOffers'
-    | 'aiBlockedReason'
-    | 'canManageApplications'
+    | "application"
+    | "matchedOffers"
+    | "aiBlockedReason"
+    | "canManageApplications"
 >) {
     const analysis = application.analysis;
     const attempt = application.latest_attempt;
     const running =
-        attempt?.status === 'pending' || attempt?.status === 'processing';
+        attempt?.status === "pending" || attempt?.status === "processing";
 
     const relaunch = canManageApplications ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -327,14 +328,14 @@ function Analysis({
                 }
             >
                 <RefreshCw />
-                {analysis || attempt ? 'Relancer l’analyse' : 'Analyser le CV'}
+                {analysis || attempt ? "Relancer l’analyse" : "Analyser le CV"}
             </Button>
         </div>
     ) : null;
 
     const blocked = aiBlockedReason && (
         <p>
-            {aiBlockedReason}{' '}
+            {aiBlockedReason}{" "}
             {canManageApplications && (
                 <Link
                     href={settings()}
@@ -351,16 +352,16 @@ function Analysis({
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
             {analysis
-                ? 'Nouvelle analyse en cours : le résultat ci-dessous sera remplacé.'
-                : 'L’IA lit le CV. Le résultat s’affichera dans quelques instants.'}
+                ? "Nouvelle analyse en cours : le résultat ci-dessous sera remplacé."
+                : "L’IA lit le CV. Le résultat s’affichera dans quelques instants."}
         </p>
     ) : (
         attempt && (
             <div className="space-y-1 rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">
                 <p>
-                    {attempt.status_label} :{' '}
-                    {attempt.error ?? 'raison inconnue.'}
-                    {analysis && ' Le résultat précédent reste affiché.'}
+                    {attempt.status_label} :{" "}
+                    {attempt.error ?? "raison inconnue."}
+                    {analysis && " Le résultat précédent reste affiché."}
                 </p>
                 {blocked}
             </div>
@@ -391,7 +392,7 @@ function Analysis({
                 <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
                     {analysis.offer
                         ? `Analyse faite pour le poste « ${analysis.offer} ».`
-                        : 'Analyse faite sans poste visé.'}{' '}
+                        : "Analyse faite sans poste visé."}{" "}
                     Relancez-la pour noter le candidat sur le poste actuel.
                 </p>
             )}
@@ -453,7 +454,7 @@ function Analysis({
                         evaluation.model_score !== evaluation.score && (
                             <p className="text-xs text-muted-foreground">
                                 Note calculée sur la grille de l’offre
-                                (estimation directe de l’IA :{' '}
+                                (estimation directe de l’IA :{" "}
                                 {evaluation.model_score} / 100).
                             </p>
                         )}
@@ -530,18 +531,18 @@ function Analysis({
                             <li key={item.subject}>
                                 <span className="font-medium">
                                     {item.subject}
-                                </span>{' '}
+                                </span>{" "}
                                 <span className="text-xs text-muted-foreground">
                                     (
-                                    {item.kind === 'school'
-                                        ? 'formation'
-                                        : item.kind === 'company'
-                                          ? 'entreprise'
-                                          : 'organisme'}
+                                    {item.kind === "school"
+                                        ? "formation"
+                                        : item.kind === "company"
+                                          ? "entreprise"
+                                          : "organisme"}
                                     )
                                 </span>
                                 <p className="text-muted-foreground">
-                                    {item.finding}{' '}
+                                    {item.finding}{" "}
                                     {item.source_url && (
                                         <a
                                             href={item.source_url}
@@ -588,9 +589,9 @@ function Analysis({
 
             <p className="border-t pt-3 text-xs text-muted-foreground">
                 <Sparkles className="mr-1 inline size-3" />
-                {analysis.model} ·{' '}
+                {analysis.model} ·{" "}
                 {analysis.finished_at &&
-                    dateTime.format(new Date(analysis.finished_at))}{' '}
+                    dateTime.format(new Date(analysis.finished_at))}{" "}
                 · {money.format(analysis.cost)} · Avis indicatif : la décision
                 revient à l’équipe.
             </p>
@@ -620,10 +621,10 @@ export default function ApplicationShow({
     const profile = candidate.profile;
     const attempt = application.latest_attempt;
     const running =
-        attempt?.status === 'pending' || attempt?.status === 'processing';
+        attempt?.status === "pending" || attempt?.status === "processing";
 
     const refresh = () =>
-        router.reload({ only: ['application', 'matchedOffers'] });
+        router.reload({ only: ["application", "matchedOffers"] });
 
     // Lance l'analyse de ce CV en priorité, puis rafraîchit la fiche tant
     // qu'elle n'est pas terminée (elle peut aussi tourner ailleurs).
@@ -685,11 +686,11 @@ export default function ApplicationShow({
                 profile?.headline,
                 application.job_offer
                     ? `Candidat au poste « ${application.job_offer.title} »`
-                    : 'Sans poste visé',
+                    : "Sans poste visé",
                 `reçu le ${dateTime.format(new Date(application.created_at))}`,
             ]
                 .filter(Boolean)
-                .join(' · ')}
+                .join(" · ")}
             actions={
                 canDelete ? (
                     <DeleteButton
@@ -702,6 +703,13 @@ export default function ApplicationShow({
         >
             <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
                 <div className="min-w-0 space-y-6">
+                    {application.links && (
+                        <CandidateLinksSection
+                            application={application}
+                            links={application.links}
+                        />
+                    )}
+
                     {canViewAssessments && (
                         <Analysis
                             application={application}
@@ -741,10 +749,10 @@ export default function ApplicationShow({
                         <Section title="Profil">
                             <dl className="grid gap-3 text-sm sm:grid-cols-3">
                                 {[
-                                    ['Famille de métier', candidate.job_family],
-                                    ['Niveau', candidate.seniority],
+                                    ["Famille de métier", candidate.job_family],
+                                    ["Niveau", candidate.seniority],
                                     [
-                                        'Expérience',
+                                        "Expérience",
                                         candidate.years_experience !== null &&
                                             `${candidate.years_experience} an(s)`,
                                     ],
@@ -754,7 +762,7 @@ export default function ApplicationShow({
                                             {label}
                                         </dt>
                                         <dd className="font-medium">
-                                            {value || '—'}
+                                            {value || "—"}
                                         </dd>
                                     </div>
                                 ))}
@@ -818,7 +826,7 @@ export default function ApplicationShow({
                                     items={profile.education.map((e) =>
                                         [e.degree, e.institution, e.year]
                                             .filter(Boolean)
-                                            .join(' · '),
+                                            .join(" · "),
                                     )}
                                 />
                             )}
@@ -952,7 +960,7 @@ export default function ApplicationShow({
                                 title={
                                     candidate.email
                                         ? undefined
-                                        : 'Pas d’adresse e-mail sur la fiche'
+                                        : "Pas d’adresse e-mail sur la fiche"
                                 }
                                 onClick={() =>
                                     setEmail({
@@ -1002,7 +1010,7 @@ export default function ApplicationShow({
                                 <p className="text-sm">
                                     {stages.find(
                                         (s) => s.id === application.stage_id,
-                                    )?.name ?? '—'}
+                                    )?.name ?? "—"}
                                 </p>
                             )}
                         </div>
@@ -1015,7 +1023,7 @@ export default function ApplicationShow({
                                         application.job_offer_id ?? NONE,
                                     )}
                                     onValueChange={(v) =>
-                                        change('job_offer_id', v)
+                                        change("job_offer_id", v)
                                     }
                                 >
                                     <SelectTrigger
@@ -1041,7 +1049,7 @@ export default function ApplicationShow({
                             ) : (
                                 <p className="text-sm">
                                     {application.job_offer?.title ??
-                                        'Sans poste visé'}
+                                        "Sans poste visé"}
                                 </p>
                             )}
                             {canManageApplications && (
@@ -1050,7 +1058,7 @@ export default function ApplicationShow({
                                     {canManageOffers &&
                                         application.job_offer && (
                                             <>
-                                                {' '}
+                                                {" "}
                                                 <Link
                                                     href={editOffer(
                                                         application.job_offer
@@ -1074,7 +1082,7 @@ export default function ApplicationShow({
                                         application.source_id ?? NONE,
                                     )}
                                     onValueChange={(v) =>
-                                        change('source_id', v)
+                                        change("source_id", v)
                                     }
                                 >
                                     <SelectTrigger
@@ -1099,7 +1107,7 @@ export default function ApplicationShow({
                                 </Select>
                             ) : (
                                 <p className="text-sm">
-                                    {application.source ?? 'Non précisée'}
+                                    {application.source ?? "Non précisée"}
                                 </p>
                             )}
                             {application.added_by && (
@@ -1132,10 +1140,10 @@ export default function ApplicationShow({
                                     <>
                                         {(
                                             [
-                                                ['name', 'Nom', 'text'],
-                                                ['email', 'E-mail', 'email'],
-                                                ['phone', 'Téléphone', 'tel'],
-                                                ['location', 'Ville', 'text'],
+                                                ["name", "Nom", "text"],
+                                                ["email", "E-mail", "email"],
+                                                ["phone", "Téléphone", "tel"],
+                                                ["location", "Ville", "text"],
                                             ] as const
                                         ).map(([name, label, type]) => (
                                             <Field
@@ -1149,7 +1157,7 @@ export default function ApplicationShow({
                                                     name={name}
                                                     type={type}
                                                     defaultValue={
-                                                        candidate[name] ?? ''
+                                                        candidate[name] ?? ""
                                                     }
                                                 />
                                             </Field>
@@ -1182,7 +1190,7 @@ export default function ApplicationShow({
                                         >
                                             <StageDot color={o.stage.color} />
                                             <span className="min-w-0 flex-1 truncate">
-                                                {o.offer ?? 'Sans poste visé'}
+                                                {o.offer ?? "Sans poste visé"}
                                             </span>
                                             <ScoreBadge score={o.score} />
                                         </Link>
@@ -1223,7 +1231,7 @@ export default function ApplicationShow({
 
 ApplicationShow.layout = (props: Props) => ({
     breadcrumbs: [
-        { title: 'Recrutement', href: index() },
-        { title: props.application.candidate.display_name, href: '#' },
+        { title: "Recrutement", href: index() },
+        { title: props.application.candidate.display_name, href: "#" },
     ],
 });

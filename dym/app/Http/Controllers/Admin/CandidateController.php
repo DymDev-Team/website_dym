@@ -89,6 +89,7 @@ class CandidateController extends Controller
                 'seniority' => $filters['seniority'] ?? '',
             ],
             'profileOnly' => $profileOnly,
+            'canOpenApplications' => $user->hasRecruitmentPermission('applications.view'),
         ]);
     }
 

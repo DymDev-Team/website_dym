@@ -151,6 +151,7 @@ class JobApplicationController extends Controller
         $user = $request->user();
         $viewAssessments = $user->hasRecruitmentPermission('applications.view_assessments');
         $manageApplications = $user->hasRecruitmentPermission('applications.manage');
+        $sendLinks = $user->hasRecruitmentPermission('applications.send_links');
         $reviewDg = $user->hasRecruitmentPermission('applications.review_dg');
         $updateCandidate = $user->hasRecruitmentPermission('candidates.update');
         $viewAll = $user->hasRecruitmentPermission('applications.view_all');
@@ -275,6 +276,9 @@ class JobApplicationController extends Controller
                     'weights' => RecruitmentSetting::weights(),
                     'verdict' => null,
                 ],
+                // Qui gère le dossier envoie depuis les sections complètes ; les
+                // autres ne reçoivent que l'état et les liens, sans questions ni réponses.
+                'links' => $sendLinks && ! $manageApplications ? $this->links($application) : null,
             ],
             'matchedOffers' => $matchedOffers,
             'stages' => RecruitmentStage::query()->ordered()->get()->map(fn (RecruitmentStage $stage) => [
@@ -626,6 +630,46 @@ class JobApplicationController extends Controller
             'completed_at' => $test->completed_at,
             'url' => $test->url(),
             'whatsapp_url' => PsychotestInvitation::whatsappUrl($test),
+        ];
+    }
+
+    /**
+     * Links to send to the candidate, without questions, answers or score:
+     * the URLs are given only while they can still be sent.
+     *
+     * @return array{questionnaires: list<array<string, mixed>>, psychotest: array<string, mixed>|null}
+     */
+    private function links(JobApplication $application): array
+    {
+        $test = $application->psychotest;
+        $test?->setRelation('application', $application)->catchUp();
+
+        return [
+            'questionnaires' => $application->questionnaires->map(function ($questionnaire) use ($application) {
+                $questionnaire->setRelation('application', $application);
+                $sendable = in_array($questionnaire->status(), ['draft', 'sent'], true);
+
+                return [
+                    'id' => $questionnaire->id,
+                    'status' => $questionnaire->status(),
+                    'questions_count' => count($questionnaire->questions ?? []),
+                    'sent_at' => $questionnaire->sent_at,
+                    'expires_at' => $questionnaire->expires_at,
+                    'completed_at' => $questionnaire->completed_at,
+                    'url' => $sendable ? $questionnaire->url() : null,
+                    'whatsapp_url' => $sendable ? CandidateQuestionnaireInvitation::whatsappUrl($questionnaire) : null,
+                ];
+            })->values()->all(),
+            'psychotest' => $test === null ? null : [
+                'status' => $test->status(),
+                'questions_count' => count($test->questions ?? []),
+                'question_seconds' => $test->question_seconds,
+                'sent_at' => $test->sent_at,
+                'expires_at' => $test->expires_at,
+                'completed_at' => $test->completed_at,
+                'url' => in_array($test->status(), ['draft', 'sent'], true) ? $test->url() : null,
+                'whatsapp_url' => in_array($test->status(), ['draft', 'sent'], true) ? PsychotestInvitation::whatsappUrl($test) : null,
+            ],
         ];
     }
 
