@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { Search } from 'lucide-react';
+import { Download, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import AdminPage from '@/components/admin/admin-page';
@@ -13,8 +13,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { dashboard } from '@/routes/admin';
-import { index as pipeline, show } from '@/routes/admin/applications';
+import { cv, index as pipeline, show } from '@/routes/admin/applications';
 import { index } from '@/routes/admin/candidates';
 import type { CandidateRow, Labelled, Option, Paginated } from '@/types/admin';
 
@@ -25,6 +24,7 @@ type Props = {
     jobFamilies: Labelled[];
     seniorities: Option[];
     filters: Filters;
+    profileOnly: boolean;
 };
 
 const ALL = 'all';
@@ -34,6 +34,7 @@ export default function CandidatesIndex({
     jobFamilies,
     seniorities,
     filters,
+    profileOnly,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
 
@@ -48,7 +49,11 @@ export default function CandidatesIndex({
     return (
         <AdminPage
             title="Base de CV"
-            description="Tous les candidats, classés par l’IA. Recherchez par nom, compétence ou mot du résumé."
+            description={
+                profileOnly
+                    ? 'Profils et CV des dossiers qui vous sont affectés.'
+                    : 'Candidats accessibles selon vos affectations. Recherchez par nom, compétence ou mot du résumé.'
+            }
         >
             <div className="flex flex-wrap gap-3">
                 <form
@@ -152,20 +157,39 @@ export default function CandidatesIndex({
                                 </div>
                             )}
 
-                            <div className="flex flex-wrap gap-2">
-                                {c.applications.map((a) => (
-                                    <Link
-                                        key={a.id}
-                                        href={show(a.id)}
-                                        className="inline-flex items-center gap-2 rounded-md border px-2 py-1 text-xs hover:bg-muted"
-                                    >
-                                        <StageDot color={a.stage.color} />
-                                        {a.offer ?? 'Sans poste visé'} ·{' '}
-                                        {a.stage.name}
-                                        <ScoreBadge score={a.score} />
-                                    </Link>
-                                ))}
-                            </div>
+                            {profileOnly ? (
+                                <div className="flex flex-wrap gap-2">
+                                    {c.cv_files.map((file) => (
+                                        <Button
+                                            key={file.id}
+                                            variant="outline"
+                                            size="sm"
+                                            asChild
+                                        >
+                                            <a href={cv(file.id).url}>
+                                                <Download />
+                                                {file.name}
+                                            </a>
+                                        </Button>
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className="flex flex-wrap gap-2">
+                                    {c.applications.map((a) => (
+                                        <Link
+                                            key={a.id}
+                                            href={show(a.id)}
+                                            className="inline-flex items-center gap-2 rounded-md border px-2 py-1 text-xs hover:bg-muted"
+                                        >
+                                            <StageDot color={a.stage.color} />
+                                            {a.offer ??
+                                                'Sans poste visé'} ·{' '}
+                                            {a.stage.name}
+                                            <ScoreBadge score={a.score} />
+                                        </Link>
+                                    ))}
+                                </div>
+                            )}
                         </li>
                     ))}
                 </ul>
@@ -199,10 +223,11 @@ export default function CandidatesIndex({
     );
 }
 
-CandidatesIndex.layout = {
-    breadcrumbs: [
-        { title: 'Admin', href: dashboard() },
-        { title: 'Recrutement', href: pipeline() },
-        { title: 'Base de CV', href: index() },
-    ],
-};
+CandidatesIndex.layout = (props: Props) => ({
+    breadcrumbs: props.profileOnly
+        ? [{ title: 'Base de CV', href: index() }]
+        : [
+              { title: 'Recrutement', href: pipeline() },
+              { title: 'Base de CV', href: index() },
+          ],
+});

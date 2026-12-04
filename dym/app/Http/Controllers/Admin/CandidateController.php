@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Candidate;
 use App\Models\JobApplication;
 use App\Models\RecruitmentOption;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,10 +19,16 @@ use Inertia\Response;
 class CandidateController extends Controller
 {
     /**
-     * CV library: every candidate, searchable by skills and profile.
+     * CV library, scoped to the candidates accessible to the current user.
      */
     public function index(Request $request): Response
     {
+        /** @var User $user */
+        $user = $request->user();
+        $profileOnly = ! $user->hasFullCandidateAccess()
+            && $user->hasRecruitmentPermission('candidates.view_profile_only');
+        $viewAssessments = $user->hasRecruitmentPermission('applications.view_assessments');
+
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'job_family' => ['nullable', 'integer'],
@@ -29,12 +36,28 @@ class CandidateController extends Controller
         ]);
 
         $candidates = Candidate::query()
+            ->when(
+                ! $user->is_admin && ! $user->hasRecruitmentPermission('applications.view_all'),
+                fn (Builder $query) => $query->whereHas(
+                    'applications.assignedUsers',
+                    fn (Builder $assigned) => $assigned->whereKey($user->id),
+                ),
+            )
             ->search($filters['search'] ?? null)
             ->when($filters['job_family'] ?? null, fn (Builder $query, int $id) => $query->where('job_family_id', $id))
             ->when($filters['seniority'] ?? null, fn (Builder $query, string $value) => $query->where('seniority', $value))
             ->with([
                 'jobFamily:id,label',
-                'applications' => fn ($query) => $query->with(['jobOffer:id,title', 'stage:id,name,color'])->latest(),
+                'applications' => fn ($query) => $query
+                    ->when(
+                        ! $user->is_admin && ! $user->hasRecruitmentPermission('applications.view_all'),
+                        fn (Builder $assigned) => $assigned->whereHas(
+                            'assignedUsers',
+                            fn (Builder $users) => $users->whereKey($user->id),
+                        ),
+                    )
+                    ->with(['jobOffer:id,title', 'stage:id,name,color'])
+                    ->latest(),
             ])
             ->latest('updated_at')
             ->paginate(25)
@@ -44,12 +67,16 @@ class CandidateController extends Controller
                 'skills' => array_slice($candidate->skills ?? [], 0, 8),
                 'seniority' => $candidate->seniority?->label(),
                 'job_family' => $candidate->jobFamily?->label,
-                'applications' => $candidate->applications->map(fn (JobApplication $application) => [
+                'applications' => $profileOnly ? [] : $candidate->applications->map(fn (JobApplication $application) => [
                     'id' => $application->id,
                     'offer' => $application->jobOffer?->title,
                     'stage' => $application->stage->only(['name', 'color']),
-                    'score' => $application->score,
+                    'score' => $viewAssessments ? $application->score : null,
                 ]),
+                'cv_files' => $profileOnly ? $candidate->applications->map(fn (JobApplication $application) => [
+                    'id' => $application->id,
+                    'name' => $application->cv_name,
+                ]) : [],
             ]);
 
         return Inertia::render('admin/candidates/index', [
@@ -61,6 +88,7 @@ class CandidateController extends Controller
                 'job_family' => isset($filters['job_family']) ? (string) $filters['job_family'] : '',
                 'seniority' => $filters['seniority'] ?? '',
             ],
+            'profileOnly' => $profileOnly,
         ]);
     }
 

@@ -38,8 +38,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
-import { dashboard } from '@/routes/admin';
 import {
     analyze,
     cv,
@@ -71,6 +71,15 @@ type Props = {
     sources: Labelled[];
     aiBlockedReason: string | null;
     questionnaireCatalog: import('@/types/admin').CandidateQuestionnaireCatalogItem[];
+    canManageApplications: boolean;
+    canViewAssessments: boolean;
+    canReviewDg: boolean;
+    canUpdateCandidate: boolean;
+    canManageOffers: boolean;
+    canDelete: boolean;
+    canManageAssignments: boolean;
+    assignedUsers: { id: number; name: string; email: string }[];
+    assignableUsers: { id: number; name: string; email: string }[];
 };
 
 const NONE = 'none';
@@ -135,6 +144,75 @@ function Chips({ items }: { items: string[] }) {
                 </span>
             ))}
         </div>
+    );
+}
+
+function AssignmentPanel({
+    applicationId,
+    assignedUsers,
+    assignableUsers,
+}: Pick<Props, 'assignedUsers' | 'assignableUsers'> & {
+    applicationId: number;
+}) {
+    const [selected, setSelected] = useState(
+        assignedUsers.map((user) => user.id),
+    );
+    const [saving, setSaving] = useState(false);
+
+    return (
+        <Section title="Dossiers affectés">
+            <div className="space-y-3">
+                {assignableUsers.map((user) => (
+                    <label
+                        key={user.id}
+                        className="flex items-start gap-2 text-sm"
+                    >
+                        <Checkbox
+                            checked={selected.includes(user.id)}
+                            onCheckedChange={(checked) =>
+                                setSelected((current) =>
+                                    checked
+                                        ? [...new Set([...current, user.id])]
+                                        : current.filter(
+                                              (id) => id !== user.id,
+                                          ),
+                                )
+                            }
+                            aria-label={`Affecter à ${user.name}`}
+                        />
+                        <span>
+                            {user.name}
+                            <span className="block text-xs text-muted-foreground">
+                                {user.email}
+                            </span>
+                        </span>
+                    </label>
+                ))}
+                {assignableUsers.length === 0 && (
+                    <p className="text-sm text-muted-foreground">
+                        Aucun compte de recrutement n’est configuré.
+                    </p>
+                )}
+                <Button
+                    size="sm"
+                    disabled={saving}
+                    onClick={() =>
+                        router.put(
+                            `/admin/applications/${applicationId}/assignees`,
+                            { user_ids: selected },
+                            {
+                                preserveScroll: true,
+                                onStart: () => setSaving(true),
+                                onFinish: () => setSaving(false),
+                            },
+                        )
+                    }
+                >
+                    {saving && <Spinner />}
+                    Enregistrer les affectations
+                </Button>
+            </div>
+        </Section>
     );
 }
 
@@ -215,13 +293,20 @@ function Analysis({
     application,
     matchedOffers,
     aiBlockedReason,
-}: Pick<Props, 'application' | 'matchedOffers' | 'aiBlockedReason'>) {
+    canManageApplications,
+}: Pick<
+    Props,
+    | 'application'
+    | 'matchedOffers'
+    | 'aiBlockedReason'
+    | 'canManageApplications'
+>) {
     const analysis = application.analysis;
     const attempt = application.latest_attempt;
     const running =
         attempt?.status === 'pending' || attempt?.status === 'processing';
 
-    const relaunch = (
+    const relaunch = canManageApplications ? (
         <div className="flex flex-wrap items-center gap-2">
             {analysis?.result && (
                 <Button variant="outline" size="sm" asChild>
@@ -245,17 +330,19 @@ function Analysis({
                 {analysis || attempt ? 'Relancer l’analyse' : 'Analyser le CV'}
             </Button>
         </div>
-    );
+    ) : null;
 
     const blocked = aiBlockedReason && (
         <p>
             {aiBlockedReason}{' '}
-            <Link
-                href={settings()}
-                className="font-medium text-foreground underline underline-offset-4"
-            >
-                Ouvrir les réglages
-            </Link>
+            {canManageApplications && (
+                <Link
+                    href={settings()}
+                    className="font-medium text-foreground underline underline-offset-4"
+                >
+                    Ouvrir les réglages
+                </Link>
+            )}
         </p>
     );
 
@@ -519,6 +606,15 @@ export default function ApplicationShow({
     sources,
     aiBlockedReason,
     questionnaireCatalog,
+    canManageApplications,
+    canViewAssessments,
+    canReviewDg,
+    canUpdateCandidate,
+    canManageOffers,
+    canDelete,
+    canManageAssignments,
+    assignedUsers,
+    assignableUsers,
 }: Props) {
     const { candidate } = application;
     const profile = candidate.profile;
@@ -531,7 +627,11 @@ export default function ApplicationShow({
 
     // Lance l'analyse de ce CV en priorité, puis rafraîchit la fiche tant
     // qu'elle n'est pas terminée (elle peut aussi tourner ailleurs).
-    useAnalysisDriver(running && !aiBlockedReason, refresh, attempt?.id);
+    useAnalysisDriver(
+        canManageApplications && running && !aiBlockedReason,
+        refresh,
+        attempt?.id,
+    );
 
     useEffect(() => {
         if (!running) {
@@ -591,35 +691,50 @@ export default function ApplicationShow({
                 .filter(Boolean)
                 .join(' · ')}
             actions={
-                <DeleteButton
-                    action={destroy.form(application.id)}
-                    label={`la candidature de ${candidate.display_name}`}
-                    description="Cette candidature et son CV seront supprimés. La fiche du candidat est conservée s’il a d’autres candidatures."
-                />
+                canDelete ? (
+                    <DeleteButton
+                        action={destroy.form(application.id)}
+                        label={`la candidature de ${candidate.display_name}`}
+                        description="Cette candidature et son CV seront supprimés. La fiche du candidat est conservée s’il a d’autres candidatures."
+                    />
+                ) : undefined
             }
         >
             <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
                 <div className="min-w-0 space-y-6">
-                    <Analysis
-                        application={application}
-                        matchedOffers={matchedOffers}
-                        aiBlockedReason={aiBlockedReason}
-                    />
+                    {canViewAssessments && (
+                        <Analysis
+                            application={application}
+                            matchedOffers={matchedOffers}
+                            aiBlockedReason={aiBlockedReason}
+                            canManageApplications={canManageApplications}
+                        />
+                    )}
 
-                    <PsychotestSection
-                        application={application}
-                        aiBlockedReason={aiBlockedReason}
-                    />
+                    {canViewAssessments && (
+                        <PsychotestSection
+                            application={application}
+                            aiBlockedReason={aiBlockedReason}
+                            canManage={canManageApplications}
+                        />
+                    )}
 
-                    <CandidateQuestionnaireSection
-                        application={application}
-                        catalog={questionnaireCatalog}
-                    />
+                    {canViewAssessments && (
+                        <CandidateQuestionnaireSection
+                            application={application}
+                            catalog={questionnaireCatalog}
+                            canManage={canManageApplications}
+                        />
+                    )}
 
-                    <DgSection
-                        application={application}
-                        aiBlockedReason={aiBlockedReason}
-                    />
+                    {canViewAssessments && (
+                        <DgSection
+                            application={application}
+                            aiBlockedReason={aiBlockedReason}
+                            canEdit={canReviewDg}
+                            canGenerateVerdict={canManageApplications}
+                        />
+                    )}
 
                     {(candidate.summary ||
                         (candidate.skills?.length ?? 0) > 0) && (
@@ -735,59 +850,63 @@ export default function ApplicationShow({
                         </Section>
                     )}
 
-                    <Section title="Notes et historique">
-                        <Form
-                            {...storeNote.form(application.id)}
-                            options={{ preserveScroll: true }}
-                            resetOnSuccess
-                            className="space-y-2"
-                        >
-                            {({ processing, errors }) => (
-                                <>
-                                    <Textarea
-                                        name="body"
-                                        rows={3}
-                                        required
-                                        maxLength={5000}
-                                        placeholder="Ajouter une note interne (entretien, appel, avis…)"
-                                        aria-label="Note interne"
-                                    />
-                                    {errors.body && (
-                                        <p className="text-sm text-destructive">
-                                            {errors.body}
-                                        </p>
-                                    )}
-                                    <Button
-                                        type="submit"
-                                        size="sm"
-                                        disabled={processing}
-                                    >
-                                        {processing && <Spinner />}
-                                        Ajouter la note
-                                    </Button>
-                                </>
-                            )}
-                        </Form>
-
-                        <ol className="space-y-3">
-                            {application.events.map((event) => (
-                                <li
-                                    key={event.id}
-                                    className="border-l-2 pl-3 text-sm"
+                    {canViewAssessments && (
+                        <Section title="Notes et historique">
+                            {canManageApplications && (
+                                <Form
+                                    {...storeNote.form(application.id)}
+                                    options={{ preserveScroll: true }}
+                                    resetOnSuccess
+                                    className="space-y-2"
                                 >
-                                    <p className="text-muted-foreground">
-                                        {eventLabel(event)}
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        {dateTime.format(
-                                            new Date(event.created_at),
-                                        )}
-                                        {event.user && ` · ${event.user}`}
-                                    </p>
-                                </li>
-                            ))}
-                        </ol>
-                    </Section>
+                                    {({ processing, errors }) => (
+                                        <>
+                                            <Textarea
+                                                name="body"
+                                                rows={3}
+                                                required
+                                                maxLength={5000}
+                                                placeholder="Ajouter une note interne (entretien, appel, avis…)"
+                                                aria-label="Note interne"
+                                            />
+                                            {errors.body && (
+                                                <p className="text-sm text-destructive">
+                                                    {errors.body}
+                                                </p>
+                                            )}
+                                            <Button
+                                                type="submit"
+                                                size="sm"
+                                                disabled={processing}
+                                            >
+                                                {processing && <Spinner />}
+                                                Ajouter la note
+                                            </Button>
+                                        </>
+                                    )}
+                                </Form>
+                            )}
+
+                            <ol className="space-y-3">
+                                {application.events.map((event) => (
+                                    <li
+                                        key={event.id}
+                                        className="border-l-2 pl-3 text-sm"
+                                    >
+                                        <p className="text-muted-foreground">
+                                            {eventLabel(event)}
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {dateTime.format(
+                                                new Date(event.created_at),
+                                            )}
+                                            {event.user && ` · ${event.user}`}
+                                        </p>
+                                    </li>
+                                ))}
+                            </ol>
+                        </Section>
+                    )}
                 </div>
 
                 <aside className="space-y-4">
@@ -825,119 +944,164 @@ export default function ApplicationShow({
                         <p className="truncate text-center text-xs text-muted-foreground">
                             {application.cv_name}
                         </p>
-                        <Button
-                            variant="outline"
-                            className="w-full"
-                            disabled={!candidate.email}
-                            title={
-                                candidate.email
-                                    ? undefined
-                                    : 'Pas d’adresse e-mail sur la fiche'
-                            }
-                            onClick={() =>
-                                setEmail({
-                                    stageId: stages.find(
-                                        (s) => s.id === application.stage_id,
-                                    )?.has_email
-                                        ? application.stage_id
-                                        : null,
-                                    picker: true,
-                                })
-                            }
-                        >
-                            <Mail />
-                            Envoyer un e-mail
-                        </Button>
+                        {canManageApplications && (
+                            <Button
+                                variant="outline"
+                                className="w-full"
+                                disabled={!candidate.email}
+                                title={
+                                    candidate.email
+                                        ? undefined
+                                        : 'Pas d’adresse e-mail sur la fiche'
+                                }
+                                onClick={() =>
+                                    setEmail({
+                                        stageId: stages.find(
+                                            (s) =>
+                                                s.id === application.stage_id,
+                                        )?.has_email
+                                            ? application.stage_id
+                                            : null,
+                                        picker: true,
+                                    })
+                                }
+                            >
+                                <Mail />
+                                Envoyer un e-mail
+                            </Button>
+                        )}
                     </section>
 
                     <section className="space-y-4 rounded-xl border p-5">
                         <div className="grid gap-2">
                             <Label htmlFor="stage">Étape</Label>
-                            <Select
-                                value={String(application.stage_id)}
-                                onValueChange={changeStage}
-                            >
-                                <SelectTrigger id="stage" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {stages.map((s) => (
-                                        <SelectItem
-                                            key={s.id}
-                                            value={String(s.id)}
-                                        >
-                                            <StageDot color={s.color} />
-                                            {s.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            {canManageApplications ? (
+                                <Select
+                                    value={String(application.stage_id)}
+                                    onValueChange={changeStage}
+                                >
+                                    <SelectTrigger
+                                        id="stage"
+                                        className="w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {stages.map((s) => (
+                                            <SelectItem
+                                                key={s.id}
+                                                value={String(s.id)}
+                                            >
+                                                <StageDot color={s.color} />
+                                                {s.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            ) : (
+                                <p className="text-sm">
+                                    {stages.find(
+                                        (s) => s.id === application.stage_id,
+                                    )?.name ?? '—'}
+                                </p>
+                            )}
                         </div>
 
                         <div className="grid gap-2">
                             <Label htmlFor="offer">Poste visé</Label>
-                            <Select
-                                value={String(application.job_offer_id ?? NONE)}
-                                onValueChange={(v) => change('job_offer_id', v)}
-                            >
-                                <SelectTrigger id="offer" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value={NONE}>
-                                        Aucun (base de CV)
-                                    </SelectItem>
-                                    {offers.map((o) => (
-                                        <SelectItem
-                                            key={o.id}
-                                            value={String(o.id)}
-                                        >
-                                            {o.title}
+                            {canManageApplications ? (
+                                <Select
+                                    value={String(
+                                        application.job_offer_id ?? NONE,
+                                    )}
+                                    onValueChange={(v) =>
+                                        change('job_offer_id', v)
+                                    }
+                                >
+                                    <SelectTrigger
+                                        id="offer"
+                                        className="w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={NONE}>
+                                            Aucun (base de CV)
                                         </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <p className="text-xs text-muted-foreground">
-                                Changer de poste relance l’analyse.
-                                {application.job_offer && (
-                                    <>
-                                        {' '}
-                                        <Link
-                                            href={editOffer(
-                                                application.job_offer.slug,
-                                            )}
-                                            className="underline underline-offset-4"
-                                        >
-                                            Voir l’offre
-                                        </Link>
-                                    </>
-                                )}
-                            </p>
+                                        {offers.map((o) => (
+                                            <SelectItem
+                                                key={o.id}
+                                                value={String(o.id)}
+                                            >
+                                                {o.title}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            ) : (
+                                <p className="text-sm">
+                                    {application.job_offer?.title ??
+                                        'Sans poste visé'}
+                                </p>
+                            )}
+                            {canManageApplications && (
+                                <p className="text-xs text-muted-foreground">
+                                    Changer de poste relance l’analyse.
+                                    {canManageOffers &&
+                                        application.job_offer && (
+                                            <>
+                                                {' '}
+                                                <Link
+                                                    href={editOffer(
+                                                        application.job_offer
+                                                            .slug,
+                                                    )}
+                                                    className="underline underline-offset-4"
+                                                >
+                                                    Voir l’offre
+                                                </Link>
+                                            </>
+                                        )}
+                                </p>
+                            )}
                         </div>
 
                         <div className="grid gap-2">
                             <Label htmlFor="source">Source</Label>
-                            <Select
-                                value={String(application.source_id ?? NONE)}
-                                onValueChange={(v) => change('source_id', v)}
-                            >
-                                <SelectTrigger id="source" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value={NONE}>
-                                        Non précisée
-                                    </SelectItem>
-                                    {sources.map((s) => (
-                                        <SelectItem
-                                            key={s.id}
-                                            value={String(s.id)}
-                                        >
-                                            {s.label}
+                            {canManageApplications ? (
+                                <Select
+                                    value={String(
+                                        application.source_id ?? NONE,
+                                    )}
+                                    onValueChange={(v) =>
+                                        change('source_id', v)
+                                    }
+                                >
+                                    <SelectTrigger
+                                        id="source"
+                                        className="w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={NONE}>
+                                            Non précisée
                                         </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                                        {sources.map((s) => (
+                                            <SelectItem
+                                                key={s.id}
+                                                value={String(s.id)}
+                                            >
+                                                {s.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            ) : (
+                                <p className="text-sm">
+                                    {application.source ?? 'Non précisée'}
+                                </p>
+                            )}
                             {application.added_by && (
                                 <p className="text-xs text-muted-foreground">
                                     Ajouté par {application.added_by}
@@ -946,55 +1110,64 @@ export default function ApplicationShow({
                         </div>
                     </section>
 
-                    <section className="rounded-xl border p-5">
-                        <h2 className="mb-3 text-sm font-semibold">
-                            Coordonnées
-                        </h2>
-                        <Form
-                            {...updateCandidate.form(candidate.id)}
-                            options={{ preserveScroll: true }}
-                            className="space-y-3"
-                        >
-                            {({ processing, errors }) => (
-                                <>
-                                    {(
-                                        [
-                                            ['name', 'Nom', 'text'],
-                                            ['email', 'E-mail', 'email'],
-                                            ['phone', 'Téléphone', 'tel'],
-                                            ['location', 'Ville', 'text'],
-                                        ] as const
-                                    ).map(([name, label, type]) => (
-                                        <Field
-                                            key={name}
-                                            id={`candidate-${name}`}
-                                            label={label}
-                                            error={errors[name]}
-                                        >
-                                            <Input
-                                                id={`candidate-${name}`}
-                                                name={name}
-                                                type={type}
-                                                defaultValue={
-                                                    candidate[name] ?? ''
-                                                }
-                                            />
-                                        </Field>
-                                    ))}
-                                    <Button
-                                        type="submit"
-                                        size="sm"
-                                        variant="outline"
-                                        disabled={processing}
-                                    >
-                                        {processing && <Spinner />}
-                                        Enregistrer
-                                    </Button>
-                                </>
-                            )}
-                        </Form>
-                    </section>
+                    {canManageAssignments && (
+                        <AssignmentPanel
+                            applicationId={application.id}
+                            assignedUsers={assignedUsers}
+                            assignableUsers={assignableUsers}
+                        />
+                    )}
 
+                    {canUpdateCandidate && (
+                        <section className="rounded-xl border p-5">
+                            <h2 className="mb-3 text-sm font-semibold">
+                                Coordonnées
+                            </h2>
+                            <Form
+                                {...updateCandidate.form(candidate.id)}
+                                options={{ preserveScroll: true }}
+                                className="space-y-3"
+                            >
+                                {({ processing, errors }) => (
+                                    <>
+                                        {(
+                                            [
+                                                ['name', 'Nom', 'text'],
+                                                ['email', 'E-mail', 'email'],
+                                                ['phone', 'Téléphone', 'tel'],
+                                                ['location', 'Ville', 'text'],
+                                            ] as const
+                                        ).map(([name, label, type]) => (
+                                            <Field
+                                                key={name}
+                                                id={`candidate-${name}`}
+                                                label={label}
+                                                error={errors[name]}
+                                            >
+                                                <Input
+                                                    id={`candidate-${name}`}
+                                                    name={name}
+                                                    type={type}
+                                                    defaultValue={
+                                                        candidate[name] ?? ''
+                                                    }
+                                                />
+                                            </Field>
+                                        ))}
+                                        <Button
+                                            type="submit"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={processing}
+                                        >
+                                            {processing && <Spinner />}
+                                            Enregistrer
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        </section>
+                    )}
                     {application.other_applications.length > 0 && (
                         <section className="space-y-3 rounded-xl border p-5">
                             <h2 className="text-sm font-semibold">
@@ -1019,17 +1192,19 @@ export default function ApplicationShow({
                         </section>
                     )}
 
-                    <section className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 p-5">
-                        <p className="text-sm text-muted-foreground">
-                            Supprimer le candidat, toutes ses candidatures et
-                            ses CV (droit à l’effacement).
-                        </p>
-                        <DeleteButton
-                            action={destroyCandidate.form(candidate.id)}
-                            label={`le candidat ${candidate.display_name}`}
-                            description="Toutes ses candidatures, analyses et CV seront définitivement supprimés."
-                        />
-                    </section>
+                    {canDelete && (
+                        <section className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 p-5">
+                            <p className="text-sm text-muted-foreground">
+                                Supprimer le candidat, toutes ses candidatures
+                                et ses CV (droit à l’effacement).
+                            </p>
+                            <DeleteButton
+                                action={destroyCandidate.form(candidate.id)}
+                                label={`le candidat ${candidate.display_name}`}
+                                description="Toutes ses candidatures, analyses et CV seront définitivement supprimés."
+                            />
+                        </section>
+                    )}
                 </aside>
             </div>
 
@@ -1048,7 +1223,6 @@ export default function ApplicationShow({
 
 ApplicationShow.layout = (props: Props) => ({
     breadcrumbs: [
-        { title: 'Admin', href: dashboard() },
         { title: 'Recrutement', href: index() },
         { title: props.application.candidate.display_name, href: '#' },
     ],

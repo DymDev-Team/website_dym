@@ -1,0 +1,141 @@
+<?php
+
+use App\Enums\RecruitmentRole;
+use App\Models\Candidate;
+use App\Models\JobApplication;
+use App\Models\RecruitmentSetting;
+use App\Models\User;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+
+function recruitmentUser(RecruitmentRole $role): User
+{
+    $user = User::factory()->create();
+    $user->forceFill([
+        'recruitment_role' => $role->value,
+        'recruitment_permissions' => null,
+    ])->save();
+
+    return $user;
+}
+
+test('assigned recruiters only see assigned applications and can only edit candidate profiles', function () {
+    $recruiter = recruitmentUser(RecruitmentRole::Recruiter);
+    $candidate = Candidate::factory()->create();
+    $assigned = JobApplication::factory()->for($candidate)->create();
+    $unassigned = JobApplication::factory()->for($candidate)->create();
+    $assigned->assignedUsers()->attach($recruiter);
+
+    $this->actingAs($recruiter)
+        ->get(route('admin.applications.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('stages.0.total', 1)
+            ->has('stages.0.applications', 1)
+            ->where('stages.0.applications.0.id', $assigned->id)
+            ->where('stages.0.applications.0.score', null));
+
+    $this->actingAs($recruiter)
+        ->get(route('admin.applications.show', $assigned))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('application.score', null)
+            ->where('application.answers', null)
+            ->where('application.events', [])
+            ->where('canUpdateCandidate', true)
+            ->where('canManageApplications', false));
+
+    $this->actingAs($recruiter)
+        ->get(route('admin.applications.show', $unassigned))
+        ->assertNotFound();
+
+    $this->actingAs($recruiter)
+        ->patch(route('admin.applications.update', $assigned), ['stage_id' => $assigned->stage_id])
+        ->assertForbidden();
+
+    $this->actingAs($recruiter)
+        ->put(route('admin.candidates.update', $candidate), ['name' => 'Nouveau nom'])
+        ->assertRedirect();
+
+    expect($candidate->refresh()->name)->toBe('Nouveau nom');
+});
+
+test('RH users only receive assigned candidate profiles and can download only assigned CVs', function () {
+    Storage::fake('local');
+    Storage::disk('local')->put('applications/cv.pdf', '%PDF');
+
+    $hr = recruitmentUser(RecruitmentRole::HumanResources);
+    $candidate = Candidate::factory()->create(['summary' => 'Profil candidat']);
+    $assigned = JobApplication::factory()->for($candidate)->create();
+    $unassigned = JobApplication::factory()->create();
+    $assigned->assignedUsers()->attach($hr);
+
+    $this->actingAs($hr)
+        ->get(route('admin.candidates.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('profileOnly', true)
+            ->where('candidates.data.0.id', $candidate->id)
+            ->where('candidates.data.0.applications', [])
+            ->where('candidates.data.0.cv_files.0.id', $assigned->id));
+
+    $this->actingAs($hr)->get(route('admin.applications.cv', $assigned))->assertOk();
+    $this->actingAs($hr)->get(route('admin.applications.cv', $unassigned))->assertNotFound();
+    $this->actingAs($hr)->get(route('admin.applications.show', $assigned))->assertForbidden();
+});
+
+test('evaluators can submit a DG appraisal but cannot change the pipeline or verdict', function () {
+    $evaluator = recruitmentUser(RecruitmentRole::Evaluator);
+    $application = JobApplication::factory()->create();
+    $application->assignedUsers()->attach($evaluator);
+    $criteria = RecruitmentSetting::values()['dg_criteria'];
+
+    $this->actingAs($evaluator)
+        ->put(route('admin.applications.dg-review.update', $application), [
+            'scores' => array_fill(0, count($criteria), 4),
+            'comment' => 'Appréciation de test',
+        ])
+        ->assertRedirect();
+
+    expect($application->refresh()->dg_score)->toBe(80);
+
+    $this->actingAs($evaluator)
+        ->post(route('admin.applications.verdict.store', $application))
+        ->assertForbidden();
+
+    $this->actingAs($evaluator)
+        ->patch(route('admin.applications.update', $application), ['stage_id' => $application->stage_id])
+        ->assertForbidden();
+});
+
+test('recruitment managers can customize individual permissions but cannot assign dossiers', function () {
+    $manager = recruitmentUser(RecruitmentRole::Manager);
+    $target = User::factory()->create();
+    $application = JobApplication::factory()->create();
+
+    $this->actingAs($manager)
+        ->get(route('admin.recruitment.access.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('admin/recruitment/access'));
+
+    $this->actingAs($manager)
+        ->put(route('admin.recruitment.access.update', $target), [
+            'role' => RecruitmentRole::Recruiter->value,
+            'permissions' => ['applications.view_assigned', 'candidates.view', 'candidates.cv'],
+        ])
+        ->assertRedirect();
+
+    expect($target->refresh()->recruitment_role)->toBe(RecruitmentRole::Recruiter->value)
+        ->and($target->recruitment_permissions)->toBe(['applications.view_assigned', 'candidates.view', 'candidates.cv']);
+
+    $this->actingAs($manager)
+        ->put(route('admin.applications.assignees.update', $application), ['user_ids' => [$target->id]])
+        ->assertForbidden();
+
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin)
+        ->put(route('admin.applications.assignees.update', $application), ['user_ids' => [$target->id]])
+        ->assertRedirect();
+
+    expect($application->assignedUsers()->whereKey($target->id)->exists())->toBeTrue();
+});

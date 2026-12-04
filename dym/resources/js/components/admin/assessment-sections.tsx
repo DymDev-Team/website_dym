@@ -76,11 +76,38 @@ function firstError(errors: Record<string, string>, prefix: string) {
 export function PsychotestSection({
     application,
     aiBlockedReason,
+    canManage,
 }: {
     application: ApplicationFile;
     aiBlockedReason: string | null;
+    canManage: boolean;
 }) {
     const test = application.psychotest;
+
+    if (!canManage) {
+        return (
+            <Box title="Test psychotechnique">
+                {test === null ? (
+                    <p className="text-sm text-muted-foreground">
+                        Aucun test préparé.
+                    </p>
+                ) : test.status === 'completed' ? (
+                    <TestResult test={test} />
+                ) : (
+                    <p className="text-sm text-muted-foreground">
+                        {test.status === 'draft'
+                            ? 'Test préparé, pas encore envoyé.'
+                            : test.status === 'started'
+                              ? `Le candidat passe le test : question ${test.current + 1} sur ${test.questions.length}.`
+                              : test.status === 'expired'
+                                ? 'Le test a expiré.'
+                                : `Test envoyé le ${dateTime.format(new Date(test.sent_at!))}.`}
+                    </p>
+                )}
+            </Box>
+        );
+    }
+
     const remove = test && (
         <DeleteButton
             action={destroyTest.form(application.id)}
@@ -521,9 +548,13 @@ function TestResult({ test }: { test: Psychotest }) {
 export function DgSection({
     application,
     aiBlockedReason,
+    canEdit,
+    canGenerateVerdict,
 }: {
     application: ApplicationFile;
     aiBlockedReason: string | null;
+    canEdit: boolean;
+    canGenerateVerdict: boolean;
 }) {
     const { dg } = application;
     const [advising, setAdvising] = useState(false);
@@ -562,7 +593,7 @@ export function DgSection({
                 onStart: () => setSaving(true),
                 onFinish: () => setSaving(false),
                 onSuccess: () => {
-                    if (!aiBlockedReason) {
+                    if (canGenerateVerdict && !aiBlockedReason) {
                         advise();
                     }
                 },
@@ -596,62 +627,85 @@ export function DgSection({
                         <span className="text-sm">{criterion}</span>
                         <div
                             className="flex gap-1"
-                            role="radiogroup"
-                            aria-label={criterion}
+                            role={canEdit ? 'radiogroup' : undefined}
+                            aria-label={canEdit ? criterion : undefined}
                         >
-                            {[1, 2, 3, 4, 5].map((value) => (
-                                <button
-                                    key={value}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={scores[index] === value}
-                                    onClick={() =>
-                                        setScores((current) =>
-                                            current.map((s, i) =>
-                                                i === index ? value : s,
-                                            ),
-                                        )
-                                    }
-                                    className={cn(
-                                        'size-8 rounded-md border text-sm tabular-nums transition-colors',
-                                        scores[index] >= value
-                                            ? 'border-primary bg-primary text-primary-foreground'
-                                            : 'hover:bg-muted',
-                                    )}
-                                >
-                                    {value}
-                                </button>
-                            ))}
+                            {[1, 2, 3, 4, 5].map((value) =>
+                                canEdit ? (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={scores[index] === value}
+                                        onClick={() =>
+                                            setScores((current) =>
+                                                current.map((s, i) =>
+                                                    i === index ? value : s,
+                                                ),
+                                            )
+                                        }
+                                        className={cn(
+                                            'size-8 rounded-md border text-sm tabular-nums transition-colors',
+                                            scores[index] >= value
+                                                ? 'border-primary bg-primary text-primary-foreground'
+                                                : 'hover:bg-muted',
+                                        )}
+                                    >
+                                        {value}
+                                    </button>
+                                ) : (
+                                    <span
+                                        key={value}
+                                        className={cn(
+                                            'grid size-8 place-items-center rounded-md border text-sm tabular-nums',
+                                            scores[index] >= value &&
+                                                'border-primary bg-primary text-primary-foreground',
+                                        )}
+                                    >
+                                        {value}
+                                    </span>
+                                ),
+                            )}
                         </div>
                     </li>
                 ))}
             </ul>
 
-            <Textarea
-                value={comment}
-                rows={3}
-                maxLength={5000}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder="Commentaire du DG (facultatif)"
-                aria-label="Commentaire du DG"
-            />
-            <InputError message={firstError(errors, 'scores')} />
+            {canEdit ? (
+                <>
+                    <Textarea
+                        value={comment}
+                        rows={3}
+                        maxLength={5000}
+                        onChange={(e) => setComment(e.target.value)}
+                        placeholder="Commentaire du DG (facultatif)"
+                        aria-label="Commentaire du DG"
+                    />
+                    <InputError message={firstError(errors, 'scores')} />
+                </>
+            ) : (
+                comment && (
+                    <p className="text-sm whitespace-pre-line">{comment}</p>
+                )
+            )}
 
-            <div className="flex flex-wrap items-center gap-3">
-                <Button
-                    type="button"
-                    disabled={!complete || saving}
-                    onClick={save}
-                >
-                    {saving && <Spinner />}
-                    Enregistrer l’appréciation
-                </Button>
-                <span className="text-sm text-muted-foreground">
-                    {preview === null
-                        ? 'Notez chaque critère de 1 à 5.'
-                        : `Note DG : ${preview} / 100`}
-                </span>
-            </div>
+            {canEdit && (
+                <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                        type="button"
+                        disabled={!complete || saving}
+                        onClick={save}
+                    >
+                        {saving && <Spinner />}
+                        Enregistrer l’appréciation
+                    </Button>
+                    <span className="text-sm text-muted-foreground">
+                        {preview === null
+                            ? 'Notez chaque critère de 1 à 5.'
+                            : `Note DG : ${preview} / 100`}
+                    </span>
+                </div>
+            )}
 
             <div className="space-y-3 border-t pt-4">
                 <div className="flex items-baseline justify-between gap-3">
@@ -694,25 +748,29 @@ export function DgSection({
                     )
                 )}
 
-                <Button
-                    type="button"
-                    variant="outline"
-                    disabled={
-                        dg.score === null ||
-                        advising ||
-                        aiBlockedReason !== null
-                    }
-                    onClick={advise}
-                >
-                    <Sparkles />
-                    {dg.verdict
-                        ? 'Mettre à jour l’avis de l’IA'
-                        : 'Demander l’avis de l’IA'}
-                </Button>
-                {aiBlockedReason && (
-                    <p className="text-xs text-destructive">
-                        {aiBlockedReason}
-                    </p>
+                {canGenerateVerdict && (
+                    <>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={
+                                dg.score === null ||
+                                advising ||
+                                aiBlockedReason !== null
+                            }
+                            onClick={advise}
+                        >
+                            <Sparkles />
+                            {dg.verdict
+                                ? 'Mettre à jour l’avis de l’IA'
+                                : 'Demander l’avis de l’IA'}
+                        </Button>
+                        {aiBlockedReason && (
+                            <p className="text-xs text-destructive">
+                                {aiBlockedReason}
+                            </p>
+                        )}
+                    </>
                 )}
             </div>
         </Box>

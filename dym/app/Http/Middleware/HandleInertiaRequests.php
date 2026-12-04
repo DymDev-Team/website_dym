@@ -2,9 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Setting;
 use App\Models\SiteText;
 use App\Models\SiteTextColor;
-use App\Models\Setting;
+use App\Models\User;
+use App\Recruitment\RecruitmentPermissions;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -38,6 +40,7 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        /** @var User|null $user */
         $user = $request->user();
 
         return [
@@ -45,6 +48,10 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $user,
+                'recruitmentPermissions' => fn () => $user === null ? [] : array_values(array_filter(
+                    array_keys(RecruitmentPermissions::options()),
+                    fn (string $permission) => $user->hasRecruitmentPermission($permission),
+                )),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'currentTeam' => fn () => $user?->currentTeam ? $user->toUserTeam($user->currentTeam) : null,

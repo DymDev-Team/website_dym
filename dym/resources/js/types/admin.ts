@@ -474,6 +474,10 @@ export type CandidateRow = {
         stage: Pick<RecruitmentStage, 'name' | 'color'>;
         score: number | null;
     }[];
+    cv_files: {
+        id: number;
+        name: string;
+    }[];
 };
 
 // Image de la médiathèque (App\Support\MediaLibrary). « path » est la valeur

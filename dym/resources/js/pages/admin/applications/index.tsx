@@ -80,6 +80,11 @@ type Props = {
     missingAnalyses: number;
     aiBlockedReason: string | null;
     perStage: number;
+    canManageApplications: boolean;
+    canViewAssessments: boolean;
+    canViewCandidates: boolean;
+    canManageOffers: boolean;
+    canManageRecruitmentSettings: boolean;
 };
 
 const ALL = 'all';
@@ -108,11 +113,13 @@ function Card({
     selecting,
     checked,
     onToggle,
+    canManage,
 }: {
     card: PipelineCard;
     selecting: boolean;
     checked: boolean;
     onToggle: () => void;
+    canManage: boolean;
 }) {
     const { candidate } = card;
     const details = [
@@ -214,12 +221,19 @@ function Card({
     return (
         <Link
             href={show(card.id)}
-            draggable
-            onDragStart={(event: DragEvent) => {
-                event.dataTransfer.setData('text/plain', String(card.id));
-                event.dataTransfer.effectAllowed = 'move';
-            }}
-            className="block cursor-grab space-y-2 rounded-lg border bg-background p-3 shadow-xs transition-colors hover:border-foreground/30 active:cursor-grabbing"
+            draggable={canManage}
+            onDragStart={
+                canManage
+                    ? (event: DragEvent) => {
+                          event.dataTransfer.setData(
+                              'text/plain',
+                              String(card.id),
+                          );
+                          event.dataTransfer.effectAllowed = 'move';
+                      }
+                    : undefined
+            }
+            className={`block space-y-2 rounded-lg border bg-background p-3 shadow-xs transition-colors hover:border-foreground/30 ${canManage ? 'cursor-grab active:cursor-grabbing' : ''}`}
         >
             {content}
         </Link>
@@ -236,6 +250,11 @@ export default function Pipeline({
     missingAnalyses,
     aiBlockedReason,
     perStage,
+    canManageApplications,
+    canViewAssessments,
+    canViewCandidates,
+    canManageOffers,
+    canManageRecruitmentSettings,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const [loadingStage, setLoadingStage] = useState<number | null>(null);
@@ -401,7 +420,10 @@ export default function Pipeline({
 
     // La page fait avancer les analyses en attente, et se rafraîchit pour
     // montrer celles qui se terminent ailleurs.
-    useAnalysisDriver(activeAnalyses > 0 && !aiBlockedReason, refresh);
+    useAnalysisDriver(
+        canManageApplications && activeAnalyses > 0 && !aiBlockedReason,
+        refresh,
+    );
 
     useEffect(() => {
         if (activeAnalyses === 0) {
@@ -443,29 +465,39 @@ export default function Pipeline({
     return (
         <AdminPage
             title="Recrutement"
-            description="Chaque CV est lu et noté par l’IA. Glissez une carte pour changer d’étape ; la décision reste toujours humaine."
+            description={
+                canManageApplications
+                    ? 'Chaque CV est lu et noté par l’IA. Glissez une carte pour changer d’étape ; la décision reste toujours humaine.'
+                    : 'Consultez les candidatures qui vous sont affectées.'
+            }
             actions={
                 <>
-                    <Button variant="outline" asChild>
-                        <Link href={candidates()}>
-                            <Library />
-                            Base de CV
-                        </Link>
-                    </Button>
-                    <Button variant="outline" size="icon" asChild>
-                        <Link href={settings()} aria-label="Réglages">
-                            <Settings2 />
-                        </Link>
-                    </Button>
-                    <CvUploadDialog
-                        offers={offers}
-                        sources={sources}
-                        defaultOffer={filters.offer}
-                    />
+                    {canViewCandidates && (
+                        <Button variant="outline" asChild>
+                            <Link href={candidates()}>
+                                <Library />
+                                Base de CV
+                            </Link>
+                        </Button>
+                    )}
+                    {canManageRecruitmentSettings && (
+                        <Button variant="outline" size="icon" asChild>
+                            <Link href={settings()} aria-label="Réglages">
+                                <Settings2 />
+                            </Link>
+                        </Button>
+                    )}
+                    {canManageApplications && (
+                        <CvUploadDialog
+                            offers={offers}
+                            sources={sources}
+                            defaultOffer={filters.offer}
+                        />
+                    )}
                 </>
             }
         >
-            {aiBlockedReason && (
+            {canManageApplications && aiBlockedReason && (
                 <div className="flex items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
                     <AlertTriangle className="size-4 shrink-0" />
                     <span className="flex-1">
@@ -481,26 +513,28 @@ export default function Pipeline({
                 </div>
             )}
 
-            {!aiBlockedReason && missingAnalyses > 0 && (
-                <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
-                    <Sparkles className="size-4 shrink-0 text-primary" />
-                    <span className="flex-1">
-                        {missingAnalyses === 1
-                            ? '1 CV n’a pas encore été analysé (reçu avant l’activation de l’IA ou pendant une pause).'
-                            : `${missingAnalyses} CV n’ont pas encore été analysés (reçus avant l’activation de l’IA ou pendant une pause).`}
-                    </span>
-                    <Button
-                        size="sm"
-                        onClick={() =>
-                            router.post(missing.url(), undefined, {
-                                preserveScroll: true,
-                            })
-                        }
-                    >
-                        Les analyser
-                    </Button>
-                </div>
-            )}
+            {canManageApplications &&
+                !aiBlockedReason &&
+                missingAnalyses > 0 && (
+                    <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+                        <Sparkles className="size-4 shrink-0 text-primary" />
+                        <span className="flex-1">
+                            {missingAnalyses === 1
+                                ? '1 CV n’a pas encore été analysé (reçu avant l’activation de l’IA ou pendant une pause).'
+                                : `${missingAnalyses} CV n’ont pas encore été analysés (reçus avant l’activation de l’IA ou pendant une pause).`}
+                        </span>
+                        <Button
+                            size="sm"
+                            onClick={() =>
+                                router.post(missing.url(), undefined, {
+                                    preserveScroll: true,
+                                })
+                            }
+                        >
+                            Les analyser
+                        </Button>
+                    </div>
+                )}
 
             <div className="flex flex-wrap gap-3">
                 <Select
@@ -524,41 +558,50 @@ export default function Pipeline({
                     </SelectContent>
                 </Select>
 
-                <Select
-                    value={filters.recommendation || ALL}
-                    onValueChange={(v) =>
-                        filter({ recommendation: v === ALL ? '' : v })
-                    }
-                >
-                    <SelectTrigger className="w-60" aria-label="Avis de l’IA">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={ALL}>Tous les avis</SelectItem>
-                        {recommendations.map((r) => (
-                            <SelectItem key={r.value} value={r.value}>
-                                {r.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                {canViewAssessments && (
+                    <Select
+                        value={filters.recommendation || ALL}
+                        onValueChange={(v) =>
+                            filter({ recommendation: v === ALL ? '' : v })
+                        }
+                    >
+                        <SelectTrigger
+                            className="w-60"
+                            aria-label="Avis de l’IA"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={ALL}>Tous les avis</SelectItem>
+                            {recommendations.map((r) => (
+                                <SelectItem key={r.value} value={r.value}>
+                                    {r.label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                )}
 
-                <Select
-                    value={filters.sort}
-                    onValueChange={(v) =>
-                        filter({ sort: v as Filters['sort'] })
-                    }
-                >
-                    <SelectTrigger className="w-52" aria-label="Trier par">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="score">Meilleure note</SelectItem>
-                        <SelectItem value="recent">
-                            Dernières candidatures
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
+                {canViewAssessments && (
+                    <Select
+                        value={filters.sort}
+                        onValueChange={(v) =>
+                            filter({ sort: v as Filters['sort'] })
+                        }
+                    >
+                        <SelectTrigger className="w-52" aria-label="Trier par">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="score">
+                                Meilleure note
+                            </SelectItem>
+                            <SelectItem value="recent">
+                                Dernières candidatures
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                )}
 
                 <form
                     onSubmit={(event: FormEvent) => {
@@ -577,7 +620,7 @@ export default function Pipeline({
                     />
                 </form>
 
-                {selectedOffer && (
+                {canManageOffers && selectedOffer && (
                     <Button variant="outline" asChild>
                         <Link href={sourcing(selectedOffer.slug)}>
                             <UserSearch />
@@ -586,15 +629,17 @@ export default function Pipeline({
                     </Button>
                 )}
 
-                <Button
-                    variant={selecting ? 'secondary' : 'outline'}
-                    onClick={() =>
-                        selecting ? stopSelecting() : setSelecting(true)
-                    }
-                >
-                    <ListChecks />
-                    {selecting ? 'Terminer la sélection' : 'Sélectionner'}
-                </Button>
+                {canManageApplications && (
+                    <Button
+                        variant={selecting ? 'secondary' : 'outline'}
+                        onClick={() =>
+                            selecting ? stopSelecting() : setSelecting(true)
+                        }
+                    >
+                        <ListChecks />
+                        {selecting ? 'Terminer la sélection' : 'Sélectionner'}
+                    </Button>
+                )}
 
                 {activeAnalyses > 0 && !aiBlockedReason && (
                     <span className="self-center text-sm text-muted-foreground">
@@ -609,11 +654,16 @@ export default function Pipeline({
                     <section
                         key={stage.id}
                         onDragOver={(event) => {
+                            if (!canManageApplications) {
+                                return;
+                            }
                             event.preventDefault();
                             setDropTarget(stage.id);
                         }}
                         onDragLeave={() => setDropTarget(null)}
-                        onDrop={(event) => drop(event, stage.id)}
+                        onDrop={(event) =>
+                            canManageApplications && drop(event, stage.id)
+                        }
                         className={cn(
                             'flex w-72 shrink-0 flex-col rounded-xl bg-muted/50 p-2 transition-colors',
                             dropTarget === stage.id &&
@@ -647,6 +697,7 @@ export default function Pipeline({
                                     selecting={selecting}
                                     checked={isSelected(card.id)}
                                     onToggle={() => toggle(card.id)}
+                                    canManage={canManageApplications}
                                 />
                             ))}
                             {stage.total > stage.applications.length && (
@@ -674,7 +725,7 @@ export default function Pipeline({
                 ))}
             </div>
 
-            {selecting && (
+            {selecting && canManageApplications && (
                 <div className="sticky bottom-4 z-10 flex max-w-full flex-wrap items-center gap-2 self-center rounded-xl border bg-background p-2 pl-4 shadow-lg">
                     <span className="text-sm">
                         {selection.all

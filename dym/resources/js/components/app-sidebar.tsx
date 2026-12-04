@@ -122,6 +122,11 @@ const recruitmentItems: NavItem[] = [
         href: admin.recruitment.settings.edit(),
         icon: SlidersHorizontal,
     },
+    {
+        title: 'Permissions recrutement',
+        href: admin.recruitment.access.index(),
+        icon: Users,
+    },
 ];
 
 const configItems: NavItem[] = [
@@ -142,10 +147,35 @@ const footerItems: NavItem[] = [
 export function AppSidebar() {
     const page = usePage();
     const isAdmin = page.props.auth.user?.is_admin === true;
+    const permissions = page.props.auth.recruitmentPermissions ?? [];
+    const can = (permission: string) =>
+        isAdmin || permissions.includes(permission);
+    const permittedRecruitmentItems = recruitmentItems.filter((item) => {
+        if (item.title === 'Pipeline') {
+            return (
+                can('applications.view_all') ||
+                can('applications.view_assigned')
+            );
+        }
+        if (item.title === 'Base de CV') {
+            return (
+                can('candidates.view') || can('candidates.view_profile_only')
+            );
+        }
+        if (item.title === 'Offres d’emploi') {
+            return can('recruitment.offers');
+        }
+        if (item.title === 'Réglages') {
+            return can('recruitment.settings');
+        }
+        return can('recruitment.permissions.manage');
+    });
     const teamDashboard = page.props.currentTeam
         ? dashboard(page.props.currentTeam.slug)
         : home();
-    const homeUrl = isAdmin ? admin.dashboard() : teamDashboard;
+    const homeUrl = isAdmin
+        ? admin.dashboard()
+        : (permittedRecruitmentItems[0]?.href ?? teamDashboard);
 
     return (
         <Sidebar collapsible="icon" variant="inset">
@@ -174,6 +204,11 @@ export function AppSidebar() {
                         <NavMain items={recruitmentItems} label="Recrutement" />
                         <NavMain items={configItems} label="Configuration" />
                     </>
+                ) : permittedRecruitmentItems.length > 0 ? (
+                    <NavMain
+                        items={permittedRecruitmentItems}
+                        label="Recrutement"
+                    />
                 ) : (
                     <NavMain
                         items={[

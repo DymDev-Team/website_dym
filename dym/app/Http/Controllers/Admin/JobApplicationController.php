@@ -16,6 +16,7 @@ use App\Models\Psychotest;
 use App\Models\RecruitmentOption;
 use App\Models\RecruitmentSetting;
 use App\Models\RecruitmentStage;
+use App\Models\User;
 use App\Recruitment\AnalysisRunner;
 use App\Recruitment\ApplicationIntake;
 use App\Recruitment\CandidateQuestionnaireCatalog;
@@ -50,6 +51,11 @@ class JobApplicationController extends Controller
      */
     public function index(Request $request): Response
     {
+        /** @var User $user */
+        $user = $request->user();
+        $viewAll = $user->hasRecruitmentPermission('applications.view_all');
+        $viewAssessments = $user->hasRecruitmentPermission('applications.view_assessments');
+
         $filters = $request->validate([
             'offer' => ['nullable', 'string'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -60,16 +66,24 @@ class JobApplicationController extends Controller
             'shown' => ['nullable', 'array'],
             'shown.*' => ['integer', 'min:1'],
         ]);
+        if (! $viewAssessments) {
+            $filters['recommendation'] = null;
+            $filters['sort'] = 'recent';
+        }
 
-        $this->runner->resumeStale();
+        if ($viewAll) {
+            $this->runner->resumeStale();
+        }
 
         // Tests abandonnés en cours de route : le temps écoulé les termine,
         // et le candidat rejoint la colonne du test (pas de tâche planifiée).
-        Psychotest::query()->whereNotNull('started_at')->whereNull('completed_at')
-            ->with('application.stage')->get()->each->catchUp();
+        if ($viewAll) {
+            Psychotest::query()->whereNotNull('started_at')->whereNull('completed_at')
+                ->with('application.stage')->get()->each->catchUp();
+        }
 
         $stages = RecruitmentStage::query()->ordered()->get();
-        $query = fn () => $this->filtered($filters);
+        $query = fn () => $this->filtered($filters, $user);
         $shown = fn (RecruitmentStage $stage) => min(max((int) ($filters['shown'][$stage->id] ?? 0), self::PER_STAGE), self::MAX_PER_STAGE);
         $weights = RecruitmentSetting::weights();
         $recent = ($filters['sort'] ?? null) === 'recent';
@@ -88,38 +102,77 @@ class JobApplicationController extends Controller
                     ->latest('id')
                     ->limit($shown($stage))
                     ->get()
-                    ->map(fn (JobApplication $application) => $this->card($application, $weights)),
+                    ->map(fn (JobApplication $application) => $this->card($application, $weights, $viewAssessments)),
             ]),
             'perStage' => self::PER_STAGE,
-            'offers' => JobOffer::query()->latest()->get(['id', 'title', 'slug', 'is_published', 'closes_at']),
+            'offers' => $user->hasRecruitmentPermission('recruitment.offers')
+                ? JobOffer::query()->latest()->get(['id', 'title', 'slug', 'is_published', 'closes_at'])
+                : JobOffer::query()->whereIn('id', $query()->select('job_offer_id')->whereNotNull('job_offer_id')->distinct())->latest()->get(['id', 'title', 'slug', 'is_published', 'closes_at']),
             'sources' => RecruitmentOption::query()->ofType(RecruitmentOptionType::Source)->get(['id', 'label']),
-            'recommendations' => $this->recommendationOptions(),
+            'recommendations' => $viewAssessments ? $this->recommendationOptions() : [],
             'filters' => [
                 'offer' => $filters['offer'] ?? '',
                 'search' => $filters['search'] ?? '',
                 'recommendation' => $filters['recommendation'] ?? '',
                 'sort' => $recent ? 'recent' : 'score',
             ],
-            'activeAnalyses' => $this->runner->active(),
-            'missingAnalyses' => JobApplication::query()->withoutAnalysis()->count(),
-            'aiBlockedReason' => $this->runner->blockedReason(),
+            'activeAnalyses' => ! $viewAssessments
+                ? 0
+                : ($viewAll
+                ? $this->runner->active()
+                : JobApplication::query()
+                    ->whereHas('assignedUsers', fn (Builder $assigned) => $assigned->whereKey($user->id))
+                    ->whereHas('analyses', fn (Builder $analyses) => $analyses->whereIn('status', [AnalysisStatus::Pending->value, AnalysisStatus::Processing->value]))
+                    ->count()),
+            'missingAnalyses' => $viewAssessments
+                ? JobApplication::query()
+                    ->when(! $viewAll, fn (Builder $applications) => $applications->whereHas(
+                        'assignedUsers',
+                        fn (Builder $assigned) => $assigned->whereKey($user->id),
+                    ))
+                    ->withoutAnalysis()
+                    ->count()
+                : 0,
+            'aiBlockedReason' => $viewAll ? $this->runner->blockedReason() : null,
+            'canManageApplications' => $user->hasRecruitmentPermission('applications.manage'),
+            'canViewAssessments' => $viewAssessments,
+            'canViewCandidates' => $user->hasRecruitmentPermission('candidates.view'),
+            'canManageOffers' => $user->hasRecruitmentPermission('recruitment.offers'),
+            'canManageRecruitmentSettings' => $user->hasRecruitmentPermission('recruitment.settings'),
         ]);
     }
 
     /**
      * Full file of an application: AI analysis, candidate, history.
      */
-    public function show(JobApplication $application): Response
+    public function show(Request $request, JobApplication $application): Response
     {
+        /** @var User $user */
+        $user = $request->user();
+        $viewAssessments = $user->hasRecruitmentPermission('applications.view_assessments');
+        $manageApplications = $user->hasRecruitmentPermission('applications.manage');
+        $reviewDg = $user->hasRecruitmentPermission('applications.review_dg');
+        $updateCandidate = $user->hasRecruitmentPermission('candidates.update');
+        $viewAll = $user->hasRecruitmentPermission('applications.view_all');
+
         if ($application->viewed_at === null) {
             $application->update(['viewed_at' => now()]);
         }
 
-        $this->runner->resumeStale();
+        if ($viewAll) {
+            $this->runner->resumeStale();
+        }
 
         $application->load([
             'candidate.jobFamily:id,label',
-            'candidate.applications' => fn ($query) => $query->whereKeyNot($application->id)->with(['jobOffer:id,title', 'stage:id,name,color'])->latest(),
+            'candidate.applications' => fn ($query) => $query
+                ->whereKeyNot($application->id)
+                ->when(! $viewAll, fn (Builder $other) => $other->whereHas(
+                    'assignedUsers',
+                    fn (Builder $assigned) => $assigned->whereKey($user->id),
+                ))
+                ->with(['jobOffer:id,title', 'stage:id,name,color'])
+                ->latest(),
             'jobOffer:id,title,slug',
             'stage:id,name,color,kind',
             'source:id,label',
@@ -132,16 +185,21 @@ class JobApplicationController extends Controller
             'events' => fn ($query) => $query->with('user:id,name')->latest()->latest('id'),
         ]);
 
-        $analysis = $application->latestCompletedAnalysis;
-        $attempt = $application->latestAnalysis;
-        $matchedOffers = JobOffer::query()
-            ->whereIn('id', array_column($analysis?->result['offer_matches'] ?? [], 'offer_id'))
-            ->get(['id', 'title', 'slug']);
+        $analysis = $viewAssessments ? $application->latestCompletedAnalysis : null;
+        $attempt = $viewAssessments ? $application->latestAnalysis : null;
+        $matchedOffers = $viewAssessments
+            ? JobOffer::query()
+                ->whereIn('id', array_column($analysis?->result['offer_matches'] ?? [], 'offer_id'))
+                ->get(['id', 'title', 'slug'])
+            : collect();
 
         return Inertia::render('admin/applications/show', [
             'application' => [
-                ...$application->only(['id', 'job_offer_id', 'stage_id', 'source_id', 'message', 'answers', 'cv_name', 'cv_mime', 'score', 'created_at']),
-                'recommendation' => $application->recommendation?->value,
+                ...$application->only(['id', 'job_offer_id', 'stage_id', 'source_id', 'cv_name', 'cv_mime', 'created_at']),
+                'message' => $viewAssessments ? $application->message : null,
+                'answers' => $viewAssessments ? $application->answers : null,
+                'score' => $viewAssessments ? $application->score : null,
+                'recommendation' => $viewAssessments ? $application->recommendation?->value : null,
                 'candidate' => [
                     ...$application->candidate->only(['id', 'name', 'email', 'phone', 'location', 'display_name', 'years_experience', 'skills', 'profile', 'summary']),
                     'seniority' => $application->candidate->seniority?->label(),
@@ -165,18 +223,18 @@ class JobApplicationController extends Controller
                     'id' => $other->id,
                     'offer' => $other->jobOffer?->title,
                     'stage' => $other->stage->only(['name', 'color']),
-                    'score' => $other->score,
+                    'score' => $viewAssessments ? $other->score : null,
                     'created_at' => $other->created_at,
                 ]),
-                'events' => $application->events->map(fn (ApplicationEvent $event) => [
+                'events' => $viewAssessments ? $application->events->map(fn (ApplicationEvent $event) => [
                     'id' => $event->id,
                     'type' => $event->type->value,
                     'data' => $event->data,
                     'user' => $event->user?->name,
                     'created_at' => $event->created_at,
-                ]),
-                'psychotest' => $this->psychotest($application),
-                'questionnaires' => $application->questionnaires->map(function ($questionnaire) use ($application) {
+                ]) : [],
+                'psychotest' => $viewAssessments ? $this->psychotest($application) : null,
+                'questionnaires' => $viewAssessments ? $application->questionnaires->map(function ($questionnaire) use ($application) {
                     $questionnaire->setRelation('application', $application);
 
                     return [
@@ -190,8 +248,8 @@ class JobApplicationController extends Controller
                         'url' => $questionnaire->url(),
                         'whatsapp_url' => CandidateQuestionnaireInvitation::whatsappUrl($questionnaire),
                     ];
-                }),
-                'dg' => [
+                }) : [],
+                'dg' => $viewAssessments ? [
                     'criteria' => RecruitmentSetting::values()['dg_criteria'],
                     'review' => $application->dg_review,
                     'comment' => $application->dg_comment,
@@ -206,6 +264,16 @@ class JobApplicationController extends Controller
                         'comment' => $application->verdict_comment,
                         'at' => $application->verdict_at,
                     ],
+                ] : [
+                    'criteria' => [],
+                    'review' => null,
+                    'comment' => null,
+                    'score' => null,
+                    'reviewed_by' => null,
+                    'reviewed_at' => null,
+                    'global' => null,
+                    'weights' => RecruitmentSetting::weights(),
+                    'verdict' => null,
                 ],
             ],
             'matchedOffers' => $matchedOffers,
@@ -214,11 +282,24 @@ class JobApplicationController extends Controller
                 'kind' => $stage->kind->value,
                 'has_email' => $stage->hasEmail(),
             ]),
-            'offers' => JobOffer::query()->latest()->get(['id', 'title']),
+            'offers' => $manageApplications ? JobOffer::query()->latest()->get(['id', 'title']) : [],
             'sources' => RecruitmentOption::query()->ofType(RecruitmentOptionType::Source)->get(['id', 'label']),
             'recommendations' => $this->recommendationOptions(),
-            'aiBlockedReason' => $this->runner->blockedReason(),
-            'questionnaireCatalog' => CandidateQuestionnaireCatalog::questions(),
+            'aiBlockedReason' => $viewAll ? $this->runner->blockedReason() : null,
+            'questionnaireCatalog' => $manageApplications ? CandidateQuestionnaireCatalog::questions() : [],
+            'canManageApplications' => $manageApplications,
+            'canViewAssessments' => $viewAssessments,
+            'canReviewDg' => $reviewDg,
+            'canUpdateCandidate' => $updateCandidate,
+            'canManageOffers' => $user->hasRecruitmentPermission('recruitment.offers'),
+            'canDelete' => $user->is_admin,
+            'canManageAssignments' => $user->is_admin,
+            'assignedUsers' => $user->is_admin
+                ? $application->assignedUsers()->orderBy('name')->get(['users.id', 'users.name', 'users.email'])
+                : [],
+            'assignableUsers' => $user->is_admin
+                ? User::query()->where('is_admin', false)->whereNotNull('recruitment_role')->orderBy('name')->get(['id', 'name', 'email'])
+                : [],
         ]);
     }
 
@@ -294,7 +375,13 @@ class JobApplicationController extends Controller
             'recommendation' => ['nullable', Rule::enum(Recommendation::class)],
         ]);
 
-        $applications = ($request->boolean('all') ? $this->filtered($validated) : JobApplication::query()->whereKey($validated['ids'] ?? []))
+        /** @var User $user */
+        $user = $request->user();
+        $applications = ($request->boolean('all') ? $this->filtered($validated, $user) : JobApplication::query()->whereKey($validated['ids'] ?? []))
+            ->when(! $user->hasRecruitmentPermission('applications.view_all'), fn (Builder $query) => $query->whereHas(
+                'assignedUsers',
+                fn (Builder $assigned) => $assigned->whereKey($user->id),
+            ))
             ->with(['candidate:id,name,email,phone,location,seniority,years_experience,summary', 'jobOffer:id,title', 'stage:id,name'])
             ->latest()
             ->latest('id')
@@ -318,7 +405,7 @@ class JobApplicationController extends Controller
                 'name' => $application->candidate->name,
                 'phone' => $application->candidate->phone,
                 'email' => $application->candidate->email,
-                'offer' => $application->jobOffer?->title ?? 'Candidature spontanée',
+                'offer' => $application->jobOffer->title ?? 'Candidature spontanée',
                 'stage' => $application->stage->name,
                 'score' => $application->score,
                 'recommendation' => $application->recommendation?->label(),
@@ -452,11 +539,15 @@ class JobApplicationController extends Controller
      * @param  array<string, string|null>  $filters
      * @return Builder<JobApplication>
      */
-    private function filtered(array $filters): Builder
+    private function filtered(array $filters, User $user): Builder
     {
         $offer = $filters['offer'] ?? null;
 
         return JobApplication::query()
+            ->when(! $user->hasRecruitmentPermission('applications.view_all'), fn (Builder $query) => $query->whereHas(
+                'assignedUsers',
+                fn (Builder $assigned) => $assigned->whereKey($user->id),
+            ))
             ->when($offer === 'spontaneous', fn (Builder $query) => $query->whereNull('job_offer_id'))
             ->when(is_numeric($offer), fn (Builder $query) => $query->where('job_offer_id', $offer))
             ->when($filters['recommendation'] ?? null, fn (Builder $query, string $value) => $query->where('recommendation', $value))
@@ -469,25 +560,25 @@ class JobApplicationController extends Controller
      * @param  array{ai: int, test: int, dg: int}  $weights
      * @return array<string, mixed>
      */
-    private function card(JobApplication $application, array $weights): array
+    private function card(JobApplication $application, array $weights, bool $viewAssessments): array
     {
         $candidate = $application->candidate;
 
         return [
             'id' => $application->id,
             'stage_id' => $application->stage_id,
-            'score' => $application->score,
-            'recommendation' => $application->recommendation?->value,
-            'test_score' => $application->test_score,
-            'dg_score' => $application->dg_score,
+            'score' => $viewAssessments ? $application->score : null,
+            'recommendation' => $viewAssessments ? $application->recommendation?->value : null,
+            'test_score' => $viewAssessments ? $application->test_score : null,
+            'dg_score' => $viewAssessments ? $application->dg_score : null,
             // Note globale montrée une fois le DG passé : avant, elle répète la note IA.
-            'global_score' => $application->dg_score === null ? null : $application->globalScore($weights),
-            'verdict' => $application->verdict?->value,
+            'global_score' => $viewAssessments && $application->dg_score !== null ? $application->globalScore($weights) : null,
+            'verdict' => $viewAssessments ? $application->verdict?->value : null,
             // Avancement du test, suivi depuis la colonne « En cours d'étude ».
-            'test_status' => $application->psychotest?->status(),
+            'test_status' => $viewAssessments ? $application->psychotest?->status() : null,
             'viewed' => $application->viewed_at !== null,
             'created_at' => $application->created_at,
-            'analysis_status' => $application->latestAnalysis?->status->value,
+            'analysis_status' => $viewAssessments ? $application->latestAnalysis?->status->value : null,
             'offer' => $application->jobOffer?->title,
             'candidate' => [
                 'name' => $candidate->display_name,

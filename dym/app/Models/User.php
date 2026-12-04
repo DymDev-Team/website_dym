@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Concerns\HasTeams;
+use App\Enums\RecruitmentRole;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -21,6 +23,8 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $name
  * @property string $email
  * @property bool $is_admin
+ * @property string|null $recruitment_role
+ * @property list<string>|null $recruitment_permissions
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $two_factor_secret
@@ -54,6 +58,85 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'is_admin' => 'boolean',
+            'recruitment_permissions' => 'array',
         ];
+    }
+
+    /**
+     * @return BelongsToMany<JobApplication, $this>
+     */
+    public function assignedApplications(): BelongsToMany
+    {
+        return $this->belongsToMany(JobApplication::class);
+    }
+
+    public function hasRecruitmentPermission(string $permission): bool
+    {
+        if ($this->is_admin) {
+            return true;
+        }
+
+        $permissions = $this->effectiveRecruitmentPermissions();
+
+        if ($permission === 'applications.view') {
+            return in_array('applications.view_all', $permissions, true)
+                || in_array('applications.view_assigned', $permissions, true);
+        }
+
+        if ($permission === 'candidates.view') {
+            return in_array('candidates.view', $permissions, true)
+                || in_array('candidates.view_profile_only', $permissions, true);
+        }
+
+        return in_array($permission, $permissions, true);
+    }
+
+    public function hasFullCandidateAccess(): bool
+    {
+        return $this->is_admin
+            || in_array('candidates.view', $this->effectiveRecruitmentPermissions(), true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function effectiveRecruitmentPermissions(): array
+    {
+        return $this->recruitment_permissions
+            ?? RecruitmentRole::tryFrom((string) $this->recruitment_role)?->defaultPermissions()
+            ?? [];
+    }
+
+    public function canAccessRecruitment(): bool
+    {
+        return $this->is_admin || collect([
+            'applications.view',
+            'candidates.view',
+            'recruitment.offers',
+            'recruitment.settings',
+            'recruitment.permissions.manage',
+        ])->contains(fn (string $permission) => $this->hasRecruitmentPermission($permission));
+    }
+
+    public function canAccessApplication(JobApplication $application): bool
+    {
+        if ($this->is_admin || $this->hasRecruitmentPermission('applications.view_all')) {
+            return true;
+        }
+
+        return ($this->hasRecruitmentPermission('applications.view_assigned')
+                || $this->hasRecruitmentPermission('candidates.view_profile_only'))
+            && $this->assignedApplications()->whereKey($application->getKey())->exists();
+    }
+
+    public function canAccessCandidate(Candidate $candidate): bool
+    {
+        if ($this->is_admin || $this->hasRecruitmentPermission('applications.view_all')) {
+            return true;
+        }
+
+        return $candidate->applications()
+            ->whereHas('assignedUsers', fn ($query) => $query->whereKey($this->getKey()))
+            ->exists();
     }
 }

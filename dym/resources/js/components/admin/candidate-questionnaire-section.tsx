@@ -10,7 +10,6 @@ import type {
     CandidateQuestionnaireCatalogItem,
 } from '@/types/admin';
 
-const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' });
 const dateTime = new Intl.DateTimeFormat('fr-FR', {
     dateStyle: 'long',
     timeStyle: 'short',
@@ -19,9 +18,11 @@ const dateTime = new Intl.DateTimeFormat('fr-FR', {
 export default function CandidateQuestionnaireSection({
     application,
     catalog,
+    canManage,
 }: {
     application: ApplicationFile;
     catalog: CandidateQuestionnaireCatalogItem[];
+    canManage: boolean;
 }) {
     const [dialog, setDialog] = useState(false);
 
@@ -29,14 +30,16 @@ export default function CandidateQuestionnaireSection({
         <section className="space-y-4 rounded-xl border p-5">
             <div className="flex items-center justify-between gap-3">
                 <h2 className="font-semibold">Questionnaires candidat</h2>
-                <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setDialog(true)}
-                >
-                    <Plus /> Nouveau
-                </Button>
+                {canManage && (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setDialog(true)}
+                    >
+                        <Plus /> Nouveau
+                    </Button>
+                )}
             </div>
 
             {application.questionnaires.length === 0 ? (
@@ -52,17 +55,20 @@ export default function CandidateQuestionnaireSection({
                             application={application}
                             questionnaire={questionnaire}
                             number={application.questionnaires.length - index}
+                            canManage={canManage}
                         />
                     ))}
                 </div>
             )}
 
-            <CandidateQuestionnaireDialog
-                applicationId={application.id}
-                catalog={catalog}
-                open={dialog}
-                onOpenChange={setDialog}
-            />
+            {canManage && (
+                <CandidateQuestionnaireDialog
+                    applicationId={application.id}
+                    catalog={catalog}
+                    open={dialog}
+                    onOpenChange={setDialog}
+                />
+            )}
         </section>
     );
 }
@@ -71,10 +77,12 @@ function QuestionnaireCard({
     application,
     questionnaire,
     number,
+    canManage,
 }: {
     application: ApplicationFile;
     questionnaire: CandidateQuestionnaire;
     number: number;
+    canManage: boolean;
 }) {
     return (
         <article className="space-y-3 rounded-lg border bg-muted/20 p-4">
@@ -99,13 +107,14 @@ function QuestionnaireCard({
                         {questionnaire.status === 'expired' &&
                             'Le lien a expiré sans réponse. Préparez un nouveau questionnaire si nécessaire.'}
                     </p>
-                    {(questionnaire.status === 'draft' ||
-                        questionnaire.status === 'sent') && (
-                        <DeliveryButtons
-                            application={application}
-                            questionnaire={questionnaire}
-                        />
-                    )}
+                    {canManage &&
+                        (questionnaire.status === 'draft' ||
+                            questionnaire.status === 'sent') && (
+                            <DeliveryButtons
+                                application={application}
+                                questionnaire={questionnaire}
+                            />
+                        )}
                 </>
             )}
         </article>

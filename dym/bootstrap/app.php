@@ -3,6 +3,8 @@
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HideSecondaryAuthenticationRoutes;
+use App\Http\Middleware\EnsureRecruitmentPermission;
+use App\Http\Middleware\EnsureRecruitmentUser;
 use App\Http\Middleware\SetTeamUrlDefaults;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -21,6 +23,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'recruitment.user' => EnsureRecruitmentUser::class,
+            'recruitment.permission' => EnsureRecruitmentPermission::class,
+        ]);
+
         // Derrière Caddy (TLS) : faire confiance aux en-têtes X-Forwarded-*.
         $middleware->trustProxies(at: '*');
 
