@@ -90,6 +90,10 @@ return [
 
     'domain' => null,
 
+    'paths' => [
+        'login' => '/gateway/9f3b7e2c84a6d1',
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Fortify Routes Middleware

@@ -12,6 +12,12 @@ test('login screen can be rendered', function () {
     $response->assertOk();
 });
 
+test('login screen is not available at the default path', function () {
+    expect(route('login', absolute: false))->toBe('/gateway/9f3b7e2c84a6d1');
+
+    $this->get('/login')->assertNotFound();
+});
+
 test('users can authenticate using the login screen', function () {
     $user = User::factory()->create();
 
