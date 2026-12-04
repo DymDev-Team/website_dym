@@ -1,21 +1,21 @@
-import { Link, router } from "@inertiajs/react";
-import { Download, FolderOpen, Search } from "lucide-react";
-import { Fragment, useState } from "react";
-import type { FormEvent } from "react";
-import AdminPage from "@/components/admin/admin-page";
-import { ScoreBadge, StageDot } from "@/components/admin/recruitment";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Link, router } from '@inertiajs/react';
+import { Download, FolderOpen, Search } from 'lucide-react';
+import { Fragment, useState } from 'react';
+import type { FormEvent } from 'react';
+import AdminPage from '@/components/admin/admin-page';
+import { ScoreBadge, StageDot } from '@/components/admin/recruitment';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@/components/ui/select";
-import { cv, index as pipeline, show } from "@/routes/admin/applications";
-import { index } from "@/routes/admin/candidates";
-import type { CandidateRow, Labelled, Option, Paginated } from "@/types/admin";
+} from '@/components/ui/select';
+import { cv, index as pipeline, show } from '@/routes/admin/applications';
+import { index } from '@/routes/admin/candidates';
+import type { CandidateRow, Labelled, Option, Paginated } from '@/types/admin';
 
 type Filters = { search: string; job_family: string; seniority: string };
 
@@ -28,7 +28,7 @@ type Props = {
     canOpenApplications: boolean;
 };
 
-const ALL = "all";
+const ALL = 'all';
 
 export default function CandidatesIndex({
     candidates,
@@ -53,8 +53,8 @@ export default function CandidatesIndex({
             title="Base de CV"
             description={
                 profileOnly
-                    ? "Profils et CV des dossiers qui vous sont affectés."
-                    : "Candidats accessibles selon vos affectations. Recherchez par nom, compétence ou mot du résumé."
+                    ? 'Profils et CV des dossiers qui vous sont affectés.'
+                    : 'Candidats accessibles selon vos affectations. Recherchez par nom, compétence ou mot du résumé.'
             }
         >
             <div className="flex flex-wrap gap-3">
@@ -78,7 +78,7 @@ export default function CandidatesIndex({
                 <Select
                     value={filters.job_family || ALL}
                     onValueChange={(v) =>
-                        filter({ job_family: v === ALL ? "" : v })
+                        filter({ job_family: v === ALL ? '' : v })
                     }
                 >
                     <SelectTrigger className="w-60" aria-label="Métier">
@@ -97,7 +97,7 @@ export default function CandidatesIndex({
                 <Select
                     value={filters.seniority || ALL}
                     onValueChange={(v) =>
-                        filter({ seniority: v === ALL ? "" : v })
+                        filter({ seniority: v === ALL ? '' : v })
                     }
                 >
                     <SelectTrigger className="w-56" aria-label="Niveau">
@@ -135,7 +135,7 @@ export default function CandidatesIndex({
                                             c.email,
                                         ]
                                             .filter(Boolean)
-                                            .join(" · ")}
+                                            .join(' · ')}
                                     </p>
                                 </div>
                             </div>
@@ -198,7 +198,7 @@ export default function CandidatesIndex({
                                         >
                                             <StageDot color={a.stage.color} />
                                             {a.offer ??
-                                                "Sans poste visé"} ·{" "}
+                                                'Sans poste visé'} ·{' '}
                                             {a.stage.name}
                                             <ScoreBadge score={a.score} />
                                         </Link>
@@ -213,7 +213,7 @@ export default function CandidatesIndex({
             {candidates.last_page > 1 && (
                 <div className="flex items-center justify-between text-sm text-muted-foreground">
                     <span>
-                        Page {candidates.current_page} sur{" "}
+                        Page {candidates.current_page} sur{' '}
                         {candidates.last_page} · {candidates.total} candidats
                     </span>
                     <div className="flex gap-2">
@@ -240,9 +240,9 @@ export default function CandidatesIndex({
 
 CandidatesIndex.layout = (props: Props) => ({
     breadcrumbs: props.profileOnly
-        ? [{ title: "Base de CV", href: index() }]
+        ? [{ title: 'Base de CV', href: index() }]
         : [
-              { title: "Recrutement", href: pipeline() },
-              { title: "Base de CV", href: index() },
+              { title: 'Recrutement', href: pipeline() },
+              { title: 'Base de CV', href: index() },
           ],
 });

@@ -160,7 +160,7 @@ export function PsychotestSection({
     );
 }
 
-function PrepareTest({
+export function PrepareTest({
     applicationId,
     analysed,
     aiBlockedReason,
@@ -221,7 +221,7 @@ function blankQuestion(): PsychotestQuestion {
     };
 }
 
-function QuestionEditor({
+export function QuestionEditor({
     applicationId,
     questions: initial,
 }: {

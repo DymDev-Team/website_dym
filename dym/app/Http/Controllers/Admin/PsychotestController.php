@@ -49,7 +49,10 @@ class PsychotestController extends Controller
             $offer = $application->jobOffer;
             $base = $offer?->psychotest_questions;
 
-            if (blank($base) || $request->boolean('refresh_base')) {
+            // Refaire la base touche tous les candidats du poste : réservé à qui gère les dossiers.
+            $refresh = $request->boolean('refresh_base') && $request->user()->hasRecruitmentPermission('applications.manage');
+
+            if (blank($base) || $refresh) {
                 $base = $this->designer->forOffer($offer, $application->candidate->jobFamily?->label);
                 $offer?->update(['psychotest_questions' => $base]);
             }
@@ -167,8 +170,16 @@ class PsychotestController extends Controller
     /**
      * Remove the test, to prepare another one.
      */
-    public function destroy(JobApplication $application): RedirectResponse
+    public function destroy(Request $request, JobApplication $application): RedirectResponse
     {
+        // Sans la gestion du dossier, seul un test jamais commencé s'efface :
+        // aucune réponse du candidat n'est perdue.
+        abort_if(
+            ! $request->user()->hasRecruitmentPermission('applications.manage')
+                && $application->psychotest?->started_at !== null,
+            403,
+        );
+
         $application->psychotest()->delete();
         $application->update(['test_score' => null]);
 

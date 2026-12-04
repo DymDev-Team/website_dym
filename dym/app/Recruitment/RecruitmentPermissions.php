@@ -13,7 +13,7 @@ class RecruitmentPermissions
             'applications.view_all' => 'Consulter tous les dossiers',
             'applications.view_assigned' => 'Consulter les dossiers affectés',
             'applications.manage' => 'Gérer le pipeline et les candidatures',
-            'applications.send_links' => 'Voir les coordonnées du candidat et lui envoyer les liens (questionnaire, test)',
+            'applications.send_links' => 'Voir les coordonnées du candidat, préparer et envoyer le questionnaire et le test',
             'applications.view_assessments' => 'Consulter les tests, réponses et évaluations',
             'applications.review_dg' => 'Rédiger l’appréciation DG',
             'candidates.view' => 'Consulter les profils candidats',

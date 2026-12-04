@@ -289,8 +289,8 @@ class JobApplicationController extends Controller
             'offers' => $manageApplications ? JobOffer::query()->latest()->get(['id', 'title']) : [],
             'sources' => RecruitmentOption::query()->ofType(RecruitmentOptionType::Source)->get(['id', 'label']),
             'recommendations' => $this->recommendationOptions(),
-            'aiBlockedReason' => $viewAll ? $this->runner->blockedReason() : null,
-            'questionnaireCatalog' => $manageApplications ? CandidateQuestionnaireCatalog::questions() : [],
+            'aiBlockedReason' => $viewAll || $sendLinks ? $this->runner->blockedReason() : null,
+            'questionnaireCatalog' => $sendLinks ? CandidateQuestionnaireCatalog::questions() : [],
             'canManageApplications' => $manageApplications,
             'canViewAssessments' => $viewAssessments,
             'canReviewDg' => $reviewDg,
@@ -634,10 +634,11 @@ class JobApplicationController extends Controller
     }
 
     /**
-     * Links to send to the candidate, without questions, answers or score:
-     * the URLs are given only while they can still be sent.
+     * Questionnaire and test to prepare and send, without the candidate's
+     * answers or score: the questions of the test only while it is a draft to
+     * review, the URLs only while they can still be sent.
      *
-     * @return array{questionnaires: list<array<string, mixed>>, psychotest: array<string, mixed>|null}
+     * @return array{analysed: bool, questionnaires: list<array<string, mixed>>, psychotest: array<string, mixed>|null}
      */
     private function links(JobApplication $application): array
     {
@@ -645,6 +646,7 @@ class JobApplicationController extends Controller
         $test?->setRelation('application', $application)->catchUp();
 
         return [
+            'analysed' => $application->latestCompletedAnalysis !== null,
             'questionnaires' => $application->questionnaires->map(function ($questionnaire) use ($application) {
                 $questionnaire->setRelation('application', $application);
                 $sendable = in_array($questionnaire->status(), ['draft', 'sent'], true);
@@ -662,6 +664,7 @@ class JobApplicationController extends Controller
             })->values()->all(),
             'psychotest' => $test === null ? null : [
                 'status' => $test->status(),
+                'questions' => $test->status() === 'draft' ? $test->questions : null,
                 'questions_count' => count($test->questions ?? []),
                 'question_seconds' => $test->question_seconds,
                 'sent_at' => $test->sent_at,

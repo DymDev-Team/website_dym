@@ -4,9 +4,11 @@ use App\Enums\RecruitmentRole;
 use App\Models\Candidate;
 use App\Models\CandidateQuestionnaire;
 use App\Models\JobApplication;
+use App\Models\JobOffer;
 use App\Models\Psychotest;
 use App\Models\RecruitmentSetting;
 use App\Models\User;
+use App\Recruitment\PsychotestDesigner;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -122,7 +124,7 @@ test('users allowed to send links see the candidate and send both links, without
             ->missing('application.links.questionnaires.0.questions')
             ->where('application.links.psychotest.status', 'draft')
             ->where('application.links.psychotest.questions_count', 1)
-            ->missing('application.links.psychotest.questions')
+            ->has('application.links.psychotest.questions', 1)
             ->where('canManageApplications', false));
 
     $this->actingAs($sender)
@@ -135,6 +137,13 @@ test('users allowed to send links see the candidate and send both links, without
     expect($questionnaire->refresh()->sent_at)->not->toBeNull()
         ->and($assigned->psychotest()->sole()->sent_at)->not->toBeNull();
 
+    // Une fois envoyé, le test ne montre plus ses questions.
+    $this->actingAs($sender)
+        ->get(route('admin.applications.show', $assigned))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('application.links.psychotest.status', 'sent')
+            ->where('application.links.psychotest.questions', null));
+
     $this->actingAs($sender)->get(route('admin.applications.show', $unassigned))->assertNotFound();
     $this->actingAs($sender)
         ->post(route('admin.applications.psychotest.send', $unassigned), ['channel' => 'link'])
@@ -143,8 +152,92 @@ test('users allowed to send links see the candidate and send both links, without
         ->patch(route('admin.applications.update', $assigned), ['stage_id' => $assigned->stage_id])
         ->assertForbidden();
     $this->actingAs($sender)
-        ->post(route('admin.applications.psychotest.prepare', $assigned))
+        ->post(route('admin.applications.analyze', $assigned))
         ->assertForbidden();
+});
+
+test('users allowed to send links also prepare the questionnaire and the test, without rewriting the offer base', function () {
+    $sender = recruitmentUser(RecruitmentRole::HumanResources);
+    $sender->forceFill(['recruitment_permissions' => ['candidates.view_profile_only', 'applications.send_links']])->save();
+
+    $base = array_map(fn (int $i) => [
+        'text' => "Combien font 2 + {$i} ?",
+        'options' => [(string) (2 + $i), "a{$i}", "b{$i}", "c{$i}"],
+        'answer' => 0,
+        'category' => 'Calcul',
+        'source' => 'offer',
+    ], range(1, 3));
+    $offer = JobOffer::factory()->create(['psychotest_questions' => $base]);
+    $application = JobApplication::factory()->create(['job_offer_id' => $offer->id]);
+    $application->assignedUsers()->attach($sender);
+
+    $this->actingAs($sender)
+        ->get(route('admin.applications.show', $application))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('application.links.psychotest', null)
+            ->where('application.links.analysed', false)
+            ->has('questionnaireCatalog'));
+
+    $this->actingAs($sender)
+        ->post(route('admin.applications.questionnaires.store', $application), [
+            'questions' => [['text' => 'Quand pouvez-vous commencer ?']],
+        ])
+        ->assertRedirect();
+
+    expect($application->questionnaires()->sole()->questions[0]['text'])->toBe('Quand pouvez-vous commencer ?');
+
+    // Refaire la base commune du poste reste réservé à qui gère les dossiers.
+    $designer = $this->mock(PsychotestDesigner::class);
+    $designer->shouldNotReceive('forOffer');
+    $designer->shouldReceive('forCandidate')->once()->andReturn([]);
+
+    $this->actingAs($sender)
+        ->post(route('admin.applications.psychotest.prepare', $application), ['refresh_base' => true])
+        ->assertRedirect();
+
+    $test = $application->psychotest()->sole();
+    expect($test->questions)->toHaveCount(3)
+        ->and($offer->refresh()->psychotest_questions)->toBe($base);
+
+    $this->actingAs($sender)
+        ->put(route('admin.applications.psychotest.update', $application), [
+            'questions' => [[
+                'id' => $test->questions[0]['id'],
+                'text' => 'Question relue ?',
+                'options' => ['Oui', 'Non', 'Peut-être', 'Jamais'],
+                'answer' => 0,
+            ]],
+        ])
+        ->assertRedirect();
+
+    expect($test->refresh()->questions)->toHaveCount(1)
+        ->and($test->questions[0]['text'])->toBe('Question relue ?');
+
+    // Jamais commencé : il peut être supprimé pour en préparer un autre.
+    $this->actingAs($sender)
+        ->delete(route('admin.applications.psychotest.destroy', $application))
+        ->assertRedirect();
+
+    expect($application->psychotest()->exists())->toBeFalse();
+
+    // Commencé par le candidat : ses réponses ne peuvent pas être effacées.
+    Psychotest::query()->create([
+        'job_application_id' => $application->id,
+        'token' => Psychotest::newToken(),
+        'questions' => $base,
+        'question_seconds' => 45,
+        'duration_minutes' => 3,
+        'sent_at' => now(),
+        'expires_at' => now()->addDays(3),
+        'started_at' => now(),
+    ]);
+
+    $this->actingAs($sender)
+        ->delete(route('admin.applications.psychotest.destroy', $application))
+        ->assertForbidden();
+
+    expect($application->psychotest()->exists())->toBeTrue();
 });
 
 test('users without the permission cannot send the links', function () {
