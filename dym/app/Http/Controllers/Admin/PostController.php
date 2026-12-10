@@ -51,8 +51,9 @@ class PostController extends Controller
     public function store(SavePostRequest $request): RedirectResponse
     {
         Post::query()->create([
-            ...$request->safe()->except(['image', 'image_media']),
+            ...$request->safe()->except(['image', 'image_media', 'gallery']),
             'image' => $this->storeUpload($request, 'image', 'posts'),
+            'gallery' => $this->gallery($request),
         ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Actualité créée.']);
@@ -77,9 +78,10 @@ class PostController extends Controller
     public function update(SavePostRequest $request, Post $post): RedirectResponse
     {
         $post->update([
-            ...$request->safe()->except(['image', 'image_media']),
+            ...$request->safe()->except(['image', 'image_media', 'gallery']),
             'slug' => $request->validated('slug') ?? Post::uniqueSlug($request->validated('title'), $post->id),
             'image' => $this->storeUpload($request, 'image', 'posts', $post->image),
+            'gallery' => $this->gallery($request),
         ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Actualité mise à jour.']);
@@ -98,6 +100,22 @@ class PostController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Actualité supprimée.']);
 
         return to_route('admin.posts.index');
+    }
+
+    /**
+     * Photos of the article in the chosen order. They stay in the media
+     * library when removed: it is where unused images are deleted.
+     *
+     * @return list<array{path: string, caption: string|null}>|null
+     */
+    private function gallery(SavePostRequest $request): ?array
+    {
+        $photos = array_map(fn (array $photo) => [
+            'path' => $photo['path'],
+            'caption' => $photo['caption'] ?? null,
+        ], array_values($request->validated('gallery') ?? []));
+
+        return $photos === [] ? null : $photos;
     }
 
     /**

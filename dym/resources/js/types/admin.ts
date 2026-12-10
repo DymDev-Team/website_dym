@@ -80,7 +80,15 @@ export type Post = Timestamps & {
     body: string | null;
     image: string;
     image_url: string | null;
+    gallery_photos: GalleryPhoto[];
     published_at: string | null;
+};
+
+// Photo d'un article, mise en page façon magazine sur le site.
+export type GalleryPhoto = {
+    path: string;
+    url: string | null;
+    caption: string | null;
 };
 
 export type SiteSettings = {

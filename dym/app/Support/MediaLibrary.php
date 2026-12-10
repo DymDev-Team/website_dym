@@ -8,8 +8,8 @@ use App\Models\Equipment;
 use App\Models\Partner;
 use App\Models\Post;
 use App\Models\Project;
-use App\Models\SiteText;
 use App\Models\Setting;
+use App\Models\SiteText;
 use App\Models\Testimonial;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -101,7 +101,14 @@ class MediaLibrary
         }
 
         Activity::query()->whereNotNull('detail_image')->get(['detail_image', 'title'])
-            ->each(fn ($activity) => $usages[$activity->detail_image][] = 'ActivitÃ© Â« '.$activity->title.' Â» (page dÃ©taillÃ©e)');
+            ->each(fn ($activity) => $usages[$activity->detail_image][] = 'Activité « '.$activity->title.' » (page détaillée)');
+
+        Post::query()->whereNotNull('gallery')->get(['gallery', 'title'])
+            ->each(function (Post $post) use (&$usages) {
+                foreach ($post->gallery ?? [] as $photo) {
+                    $usages[$photo['path']][] = 'Actualité « '.$post->title.' » (galerie)';
+                }
+            });
 
         $logo = Setting::query()->whereKey('logo_path')->value('value');
 

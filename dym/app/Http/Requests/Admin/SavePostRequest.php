@@ -37,6 +37,10 @@ class SavePostRequest extends FormRequest
             'image' => [Rule::requiredIf($post === null && ! $this->filled('image_media')), 'nullable', 'image', 'max:5120'],
             // Image choisie dans la médiathèque à la place d'un envoi.
             'image_media' => ['nullable', 'string', new ExistingMedia],
+            // Photos de l'article, déjà dans la médiathèque, dans l'ordre d'affichage.
+            'gallery' => ['nullable', 'array', 'max:30'],
+            'gallery.*.path' => ['required', 'string', new ExistingMedia],
+            'gallery.*.caption' => ['nullable', 'string', 'max:200'],
             'published_at' => ['nullable', 'date'],
         ];
     }

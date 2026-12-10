@@ -6,6 +6,7 @@ use App\Concerns\HasMediaUrls;
 use Database\Factories\PostFactory;
 use Illuminate\Database\Eloquent\Attributes\Appends;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -22,13 +23,16 @@ use Illuminate\Support\Str;
  * @property string|null $excerpt
  * @property string|null $body
  * @property string $image
+ * @property list<array{path: string, caption: string|null}>|null $gallery
  * @property Carbon|null $published_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read string|null $image_url
+ * @property-read list<array{path: string, url: string|null, caption: string|null}> $gallery_photos
  */
-#[Fillable(['title', 'slug', 'category', 'excerpt', 'body', 'image', 'published_at'])]
-#[Appends(['image_url'])]
+#[Fillable(['title', 'slug', 'category', 'excerpt', 'body', 'image', 'gallery', 'published_at'])]
+#[Hidden(['gallery'])]
+#[Appends(['image_url', 'gallery_photos'])]
 class Post extends Model
 {
     /** @use HasFactory<PostFactory> */
@@ -42,6 +46,7 @@ class Post extends Model
     protected function casts(): array
     {
         return [
+            'gallery' => 'array',
             'published_at' => 'datetime',
         ];
     }
@@ -106,5 +111,19 @@ class Post extends Model
     protected function imageUrl(): Attribute
     {
         return Attribute::get(fn () => $this->mediaUrl($this->image));
+    }
+
+    /**
+     * Photos of the article, in the chosen order, with their public URL.
+     *
+     * @return Attribute<list<array{path: string, url: string|null, caption: string|null}>, never>
+     */
+    protected function galleryPhotos(): Attribute
+    {
+        return Attribute::get(fn () => array_map(fn (array $photo) => [
+            'path' => $photo['path'],
+            'url' => $this->mediaUrl($photo['path']),
+            'caption' => $photo['caption'] ?? null,
+        ], $this->gallery ?? []));
     }
 }

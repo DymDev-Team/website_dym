@@ -7,6 +7,7 @@ use App\Enums\Seniority;
 use App\Http\Controllers\Controller;
 use App\Models\Candidate;
 use App\Models\JobApplication;
+use App\Models\JobOffer;
 use App\Models\RecruitmentOption;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,6 +29,7 @@ class CandidateController extends Controller
         $profileOnly = ! $user->hasFullCandidateAccess()
             && $user->hasRecruitmentPermission('candidates.view_profile_only');
         $viewScores = $user->hasRecruitmentPermission('applications.view_scores');
+        $canAddCvs = $user->hasRecruitmentPermission('applications.manage');
 
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
@@ -90,6 +92,10 @@ class CandidateController extends Controller
             ],
             'profileOnly' => $profileOnly,
             'canOpenApplications' => $user->hasRecruitmentPermission('applications.view'),
+            // Ajout de CV en lot, comme depuis le pipeline.
+            'canAddCvs' => $canAddCvs,
+            'offers' => $canAddCvs ? JobOffer::query()->latest()->get(['id', 'title']) : [],
+            'sources' => $canAddCvs ? RecruitmentOption::query()->ofType(RecruitmentOptionType::Source)->get(['id', 'label']) : [],
         ]);
     }
 

@@ -32,20 +32,29 @@ class MediaController extends Controller
     }
 
     /**
-     * Upload one or several images.
+     * Upload one or several images. Asked in JSON (photos of an article),
+     * the stored images are returned to be used at once.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $request->validate([
             'files' => ['required', 'array', 'max:20'],
             'files.*' => ['required', 'image', 'max:5120'],
         ]);
 
-        foreach ($request->file('files') as $file) {
-            $file->store(MediaLibrary::UPLOAD_DIRECTORY, 'public');
+        $paths = array_map(
+            fn ($file) => $file->store(MediaLibrary::UPLOAD_DIRECTORY, 'public'),
+            $request->file('files'),
+        );
+
+        if ($request->wantsJson()) {
+            return response()->json(['items' => array_map(fn (string $path) => [
+                'path' => $path,
+                'url' => Storage::disk('public')->url($path),
+            ], $paths)]);
         }
 
-        $count = count($request->file('files'));
+        $count = count($paths);
         Inertia::flash('toast', ['type' => 'success', 'message' => $count > 1 ? "{$count} images ajoutées." : 'Image ajoutée.']);
 
         return back();

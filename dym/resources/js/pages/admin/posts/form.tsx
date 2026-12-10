@@ -3,6 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import AdminPage from '@/components/admin/admin-page';
 import Field from '@/components/admin/field';
 import { FormActions } from '@/components/admin/form-parts';
+import GalleryField from '@/components/admin/gallery-field';
 import ImageField from '@/components/admin/image-field';
 import { postStatus } from '@/components/admin/post-status';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,10 @@ const defaultCategories = [
     'Réalisation',
     'Entreprise',
 ];
+
+// Première erreur d'une photo (« gallery.2.path »…) ou de la liste.
+const firstError = (errors: Record<string, string>, prefix: string) =>
+    Object.entries(errors).find(([key]) => key.startsWith(prefix))?.[1];
 
 // Valeur attendue par <input type="datetime-local"> (heure locale, sans secondes).
 const toLocalInput = (value: string | Date) => {
@@ -146,6 +151,14 @@ export default function PostForm({ post, categories }: Props) {
                                 rows={12}
                             />
                         </Field>
+
+                        <GalleryField
+                            name="gallery"
+                            label="Photos de l’article"
+                            hint="Disposées entre les paragraphes comme dans un magazine (grande photo, duo décalé, mosaïque). Utilisez les flèches pour changer l’ordre."
+                            photos={post?.gallery_photos ?? []}
+                            error={firstError(errors, 'gallery')}
+                        />
 
                         <Field
                             id="published_at"

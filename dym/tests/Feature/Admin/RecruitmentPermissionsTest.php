@@ -326,6 +326,24 @@ test('users allowed to view the AI score only see that score, the rest of the ev
         ->assertForbidden();
 });
 
+test('the CV library offers the bulk upload only to users who manage applications', function () {
+    $this->actingAs(recruitmentUser(RecruitmentRole::Manager))
+        ->get(route('admin.candidates.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('canAddCvs', true)
+            ->has('offers')
+            ->has('sources'));
+
+    $this->actingAs(recruitmentUser(RecruitmentRole::Recruiter))
+        ->get(route('admin.candidates.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('canAddCvs', false)
+            ->where('offers', [])
+            ->where('sources', []));
+});
+
 test('evaluators can submit a DG appraisal but cannot change the pipeline or verdict', function () {
     $evaluator = recruitmentUser(RecruitmentRole::Evaluator);
     $application = JobApplication::factory()->create();

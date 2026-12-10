@@ -3,6 +3,7 @@ import { Download, FolderOpen, Search } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { FormEvent } from 'react';
 import AdminPage from '@/components/admin/admin-page';
+import CvUploadDialog from '@/components/admin/cv-upload-dialog';
 import { ScoreBadge, StageDot } from '@/components/admin/recruitment';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,6 +27,9 @@ type Props = {
     filters: Filters;
     profileOnly: boolean;
     canOpenApplications: boolean;
+    canAddCvs: boolean;
+    offers: { id: number; title: string }[];
+    sources: Labelled[];
 };
 
 const ALL = 'all';
@@ -37,6 +41,9 @@ export default function CandidatesIndex({
     filters,
     profileOnly,
     canOpenApplications,
+    canAddCvs,
+    offers,
+    sources,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
 
@@ -55,6 +62,11 @@ export default function CandidatesIndex({
                 profileOnly
                     ? 'Profils et CV des dossiers qui vous sont affectés.'
                     : 'Candidats accessibles selon vos affectations. Recherchez par nom, compétence ou mot du résumé.'
+            }
+            actions={
+                canAddCvs ? (
+                    <CvUploadDialog offers={offers} sources={sources} />
+                ) : undefined
             }
         >
             <div className="flex flex-wrap gap-3">
