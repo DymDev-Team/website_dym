@@ -3,6 +3,21 @@
 # pour chaque nom ci-dessous : son enregistrement DNS A doit pointer vers le VPS.
 dym.ci {
 	encode zstd gzip
+
+	# En-têtes de sécurité : HTTPS imposé pendant un an, pas d'affichage du site
+	# dans le cadre d'un autre site, type des fichiers respecté, adresse d'origine
+	# réduite au domaine vers les autres sites, caméra, micro et position bloqués.
+	# Sans includeSubDomains : d'autres sous-domaines de dym.ci peuvent ne pas être en HTTPS.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+		-X-Powered-By
+	}
+
 	reverse_proxy 127.0.0.1:8080
 }
 

@@ -53,6 +53,8 @@ fi
 
 # Toujours aligné sur le domaine courant (y compris pour un .env.production existant).
 set_env APP_URL "$APP_URL"
+# Cookie de session envoyé uniquement en HTTPS : le site est servi par Caddy en TLS.
+set_env SESSION_SECURE_COOKIE true
 
 # 4. Build et démarrage (migrations et cache lancés au démarrage via AUTORUN_*)
 "${COMPOSE[@]}" build
