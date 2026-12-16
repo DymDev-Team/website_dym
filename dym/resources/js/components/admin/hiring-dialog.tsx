@@ -23,10 +23,25 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { contractTypes, store } from '@/routes/admin/applications/hiring';
-import type { HiringNote } from '@/types/admin';
+import {
+    options as hiringOptions,
+    store,
+} from '@/routes/admin/applications/hiring';
+import type { GrhNamed, HiringNote } from '@/types/admin';
 
 type ContractType = { name: string; insurance: boolean };
+
+// Listes du GRH proposées dans la note, et poste suggéré pour ce candidat.
+type HiringOptions = {
+    contract_types: ContractType[];
+    sites: (GrhNamed & { departments: GrhNamed[] })[];
+    roles: GrhNamed[];
+    connected: boolean;
+    position: string | null;
+};
+
+// Valeur « aucun choix » des listes facultatives.
+const NONE = 'none';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -52,8 +67,13 @@ export default function HiringDialog({
     onOpenChange: (open: boolean) => void;
     onDone?: () => void;
 }) {
-    const [types, setTypes] = useState<ContractType[] | null>(null);
-    const [connected, setConnected] = useState(true);
+    const [lists, setLists] = useState<HiringOptions | null>(null);
+    const [position, setPosition] = useState(initial?.position ?? '');
+    const [siteId, setSiteId] = useState(initial?.site?.id ?? null);
+    const [departmentId, setDepartmentId] = useState(
+        initial?.department?.id ?? null,
+    );
+    const [roleId, setRoleId] = useState(initial?.role?.id ?? null);
     const [contract, setContract] = useState(initial?.contract_type ?? '');
     const [salary, setSalary] = useState(initial ? String(initial.salary) : '');
     const [start, setStart] = useState(initial?.start_date ?? today());
@@ -71,30 +91,65 @@ export default function HiringDialog({
         let cancelled = false;
         setErrors({});
 
-        fetch(contractTypes.url(), {
+        fetch(hiringOptions.url(applicationId), {
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
         })
             .then((r) => (r.ok ? r.json() : Promise.reject(r)))
-            .then((d: { types: ContractType[]; connected: boolean }) => {
-                if (!cancelled) {
-                    setTypes(d.types);
-                    setConnected(d.connected);
+            .then((d: HiringOptions) => {
+                if (cancelled) {
+                    return;
                 }
+
+                setLists(d);
+                setPosition((p) => p || d.position || '');
+                // Un choix que le GRH ne connaît plus est retiré.
+                setSiteId((id) =>
+                    d.sites.some((s) => s.id === id) ? id : null,
+                );
+                setRoleId((id) =>
+                    d.roles.some((r) => r.id === id) ? id : null,
+                );
             })
-            .catch(() => !cancelled && setTypes([]));
+            .catch(
+                () =>
+                    !cancelled &&
+                    setLists({
+                        contract_types: [],
+                        sites: [],
+                        roles: [],
+                        connected: false,
+                        position: null,
+                    }),
+            );
 
         return () => {
             cancelled = true;
         };
-    }, [open]);
+    }, [open, applicationId]);
 
+    const types = lists?.contract_types ?? null;
     // Le type choisi garde sa place même s'il a disparu de la liste du GRH.
-    const options =
+    const contractOptions =
         types && contract && !types.some((t) => t.name === contract)
             ? [...types, { name: contract, insurance }]
             : (types ?? []);
+    const departments =
+        lists?.sites.find((s) => s.id === siteId)?.departments ?? [];
     const permanent = contract.toUpperCase() === 'CDI';
+
+    const pickSite = (value: string) => {
+        const id = value === NONE ? null : Number(value);
+        setSiteId(id);
+        // Le département dépend du site.
+        setDepartmentId((current) =>
+            lists?.sites
+                .find((s) => s.id === id)
+                ?.departments.some((d) => d.id === current)
+                ? current
+                : null,
+        );
+    };
 
     const pick = (name: string) => {
         setContract(name);
@@ -111,6 +166,13 @@ export default function HiringDialog({
             store.url(applicationId),
             {
                 stage_id: stageId,
+                position,
+                site_id: siteId,
+                // Seulement un département du site choisi.
+                department_id: departments.some((d) => d.id === departmentId)
+                    ? departmentId
+                    : null,
+                role_id: roleId,
                 contract_type: contract,
                 salary: salary === '' ? null : Number(salary),
                 start_date: start,
@@ -134,7 +196,7 @@ export default function HiringDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>Retenir {candidateName}</DialogTitle>
                     <DialogDescription>
@@ -143,37 +205,169 @@ export default function HiringDialog({
                     </DialogDescription>
                 </DialogHeader>
 
-                {!connected && (
+                {lists && !lists.connected && (
                     <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
-                        Connexion au GRH non configurée : la note est gardée,
-                        l’envoi se fera une fois la connexion en place.
+                        GRH injoignable : la note est gardée, l’envoi se fera
+                        une fois la connexion rétablie. Le site, le département
+                        et le rôle se choisiront alors dans le GRH.
                     </p>
                 )}
 
-                {types === null ? (
+                {lists === null ? (
                     <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Spinner /> Chargement des types de contrat…
+                        <Spinner /> Chargement des listes du GRH…
                     </p>
                 ) : (
                     <div className="grid gap-4">
                         <Field
-                            id="contract_type"
-                            label="Type de contrat"
-                            error={errors.contract_type}
+                            id="position"
+                            label="Poste"
+                            error={errors.position}
                         >
-                            <Select value={contract} onValueChange={pick}>
-                                <SelectTrigger id="contract_type">
-                                    <SelectValue placeholder="Choisir" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {options.map((t) => (
-                                        <SelectItem key={t.name} value={t.name}>
-                                            {t.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <Input
+                                id="position"
+                                maxLength={150}
+                                value={position}
+                                onChange={(e) => setPosition(e.target.value)}
+                            />
                         </Field>
+
+                        {lists.sites.length > 0 && (
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field
+                                    id="site_id"
+                                    label="Site"
+                                    error={errors.site_id}
+                                >
+                                    <Select
+                                        value={
+                                            siteId === null
+                                                ? NONE
+                                                : String(siteId)
+                                        }
+                                        onValueChange={pickSite}
+                                    >
+                                        <SelectTrigger id="site_id">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={NONE}>
+                                                À choisir dans le GRH
+                                            </SelectItem>
+                                            {lists.sites.map((s) => (
+                                                <SelectItem
+                                                    key={s.id}
+                                                    value={String(s.id)}
+                                                >
+                                                    {s.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </Field>
+                                <Field
+                                    id="department_id"
+                                    label="Département"
+                                    error={errors.department_id}
+                                >
+                                    <Select
+                                        value={
+                                            departments.some(
+                                                (d) => d.id === departmentId,
+                                            )
+                                                ? String(departmentId)
+                                                : NONE
+                                        }
+                                        onValueChange={(v) =>
+                                            setDepartmentId(
+                                                v === NONE ? null : Number(v),
+                                            )
+                                        }
+                                        disabled={departments.length === 0}
+                                    >
+                                        <SelectTrigger id="department_id">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={NONE}>
+                                                {siteId === null
+                                                    ? 'Choisir d’abord un site'
+                                                    : 'À choisir dans le GRH'}
+                                            </SelectItem>
+                                            {departments.map((d) => (
+                                                <SelectItem
+                                                    key={d.id}
+                                                    value={String(d.id)}
+                                                >
+                                                    {d.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </Field>
+                            </div>
+                        )}
+
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {lists.roles.length > 0 && (
+                                <Field
+                                    id="role_id"
+                                    label="Rôle du compte"
+                                    error={errors.role_id}
+                                >
+                                    <Select
+                                        value={
+                                            roleId === null
+                                                ? NONE
+                                                : String(roleId)
+                                        }
+                                        onValueChange={(v) =>
+                                            setRoleId(
+                                                v === NONE ? null : Number(v),
+                                            )
+                                        }
+                                    >
+                                        <SelectTrigger id="role_id">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={NONE}>
+                                                À choisir dans le GRH
+                                            </SelectItem>
+                                            {lists.roles.map((r) => (
+                                                <SelectItem
+                                                    key={r.id}
+                                                    value={String(r.id)}
+                                                >
+                                                    {r.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </Field>
+                            )}
+                            <Field
+                                id="contract_type"
+                                label="Type de contrat"
+                                error={errors.contract_type}
+                            >
+                                <Select value={contract} onValueChange={pick}>
+                                    <SelectTrigger id="contract_type">
+                                        <SelectValue placeholder="Choisir" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {contractOptions.map((t) => (
+                                            <SelectItem
+                                                key={t.name}
+                                                value={t.name}
+                                            >
+                                                {t.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </Field>
+                        </div>
 
                         <Field
                             id="salary"
@@ -264,8 +458,9 @@ export default function HiringDialog({
                     <Button
                         type="button"
                         disabled={
-                            types === null ||
+                            lists === null ||
                             saving ||
+                            !position.trim() ||
                             !contract ||
                             salary === '' ||
                             !start

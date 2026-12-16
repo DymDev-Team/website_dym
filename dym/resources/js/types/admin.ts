@@ -215,7 +215,14 @@ export type RecruitmentStage = {
 // Pré-inscription au GRH d'un candidat retenu.
 export type GrhStatus = 'pending' | 'failed' | 'sent';
 
+export type GrhNamed = { id: number; name: string };
+
 export type HiringNote = {
+    // Absents des notes remplies avant l'affectation (16 décembre 2026).
+    position?: string;
+    site?: GrhNamed | null;
+    department?: GrhNamed | null;
+    role?: GrhNamed | null;
     contract_type: string;
     salary: number;
     start_date: string;

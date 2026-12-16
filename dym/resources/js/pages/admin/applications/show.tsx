@@ -645,18 +645,23 @@ function HiringSection({
         );
     }
 
-    const rows: [string, ReactNode][] = [
-        ['Contrat', hiring.contract_type],
-        ['Rémunération', `${fcfa.format(hiring.salary)} FCFA / mois`],
-        ['Prise de fonction', day.format(new Date(hiring.start_date))],
-        ...(hiring.end_date
-            ? ([['Fin du contrat', day.format(new Date(hiring.end_date))]] as [
-                  string,
-                  ReactNode,
-              ][])
-            : []),
-        ['Assurance', hiring.insurance ? 'Oui' : 'Non'],
-    ];
+    // Lignes sans valeur omises (affectation laissée au GRH, CDI sans fin…).
+    const rows = (
+        [
+            ['Poste', hiring.position],
+            ['Site', hiring.site?.name],
+            ['Département', hiring.department?.name],
+            ['Rôle du compte', hiring.role?.name],
+            ['Contrat', hiring.contract_type],
+            ['Rémunération', `${fcfa.format(hiring.salary)} FCFA / mois`],
+            ['Prise de fonction', day.format(new Date(hiring.start_date))],
+            [
+                'Fin du contrat',
+                hiring.end_date && day.format(new Date(hiring.end_date)),
+            ],
+            ['Assurance', hiring.insurance ? 'Oui' : 'Non'],
+        ] as [string, ReactNode][]
+    ).filter(([, value]) => value);
 
     return (
         <section className="space-y-3 rounded-xl border p-5">

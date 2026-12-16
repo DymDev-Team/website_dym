@@ -24,17 +24,25 @@ class HiringController extends Controller
     public function __construct(private Hiring $hiring) {}
 
     /**
-     * Contract types offered in the hiring note, as the GRH knows them.
+     * Lists offered in the hiring note, as the GRH knows them, and the
+     * position proposed for this candidate.
      */
-    public function contractTypes(GrhClient $grh): JsonResponse
+    public function options(GrhClient $grh, JobApplication $application): JsonResponse
     {
-        return response()->json(['types' => $grh->contractTypes(), 'connected' => $grh->configured()]);
+        return response()->json([
+            ...$grh->referentials(),
+            'position' => GrhClient::defaultPosition($application),
+        ]);
     }
 
-    public function store(Request $request, JobApplication $application): RedirectResponse
+    public function store(Request $request, GrhClient $grh, JobApplication $application): RedirectResponse
     {
         $validated = $request->validate([
             'stage_id' => ['required', 'integer', Rule::exists(RecruitmentStage::class, 'id')->where('kind', StageKind::Hired->value)],
+            'position' => ['required', 'string', 'max:150'],
+            'site_id' => ['nullable', 'integer'],
+            'department_id' => ['nullable', 'integer'],
+            'role_id' => ['nullable', 'integer'],
             'contract_type' => ['required', 'string', 'max:50'],
             'salary' => ['required', 'integer', 'min:0', 'max:1000000000'],
             'start_date' => ['required', 'date'],
@@ -43,6 +51,7 @@ class HiringController extends Controller
             'dg_note' => ['nullable', 'string', 'max:2000'],
         ], [
             'stage_id.exists' => 'Choisissez une étape d’embauche.',
+            'position.required' => 'Indiquez le poste occupé.',
             'end_date.after_or_equal' => 'La fin du contrat suit sa prise de fonction.',
         ]);
 
@@ -52,7 +61,21 @@ class HiringController extends Controller
             throw ValidationException::withMessages(['stage_id' => $reason]);
         }
 
+        // L'affectation reprend les listes du GRH : un choix qu'il ne connaît plus est refusé.
+        $assignment = $grh->assignment($validated['site_id'] ?? null, $validated['department_id'] ?? null, $validated['role_id'] ?? null);
+        $unknown = array_filter([
+            'site_id' => isset($validated['site_id']) && $assignment['site'] === null ? 'Ce site n’existe pas dans le GRH.' : null,
+            'department_id' => isset($validated['department_id']) && $assignment['department'] === null ? 'Ce département n’est pas rattaché au site choisi.' : null,
+            'role_id' => isset($validated['role_id']) && $assignment['role'] === null ? 'Ce rôle n’existe pas dans le GRH.' : null,
+        ]);
+
+        if ($unknown !== []) {
+            throw ValidationException::withMessages($unknown);
+        }
+
         $error = $this->hiring->retain($application, $stage, [
+            'position' => trim($validated['position']),
+            ...$assignment,
             'contract_type' => trim($validated['contract_type']),
             'salary' => (int) $validated['salary'],
             'start_date' => $validated['start_date'],

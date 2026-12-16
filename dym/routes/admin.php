@@ -84,7 +84,6 @@ Route::prefix('admin')
         Route::get('candidates', [CandidateController::class, 'index'])->middleware('recruitment.permission:candidates.view')->name('candidates.index');
         Route::put('candidates/{candidate}', [CandidateController::class, 'update'])->middleware('recruitment.permission:candidates.update,candidate')->name('candidates.update');
         Route::post('applications/contacts', [JobApplicationController::class, 'contacts'])->middleware('recruitment.permission:applications.manage')->name('applications.contacts');
-        Route::get('applications/hiring/contract-types', [HiringController::class, 'contractTypes'])->middleware('recruitment.permission:applications.manage')->name('applications.hiring.contract-types');
         Route::middleware('recruitment.permission:applications.manage,application')->group(function () {
             Route::post('applications/{application}/analyze', [JobApplicationController::class, 'analyze'])->name('applications.analyze');
             Route::post('applications/{application}/notes', [JobApplicationController::class, 'note'])->name('applications.notes.store');
@@ -92,6 +91,7 @@ Route::prefix('admin')
             Route::post('applications/{application}/email', [ApplicationEmailController::class, 'send'])->middleware('throttle:30,1')->name('applications.email.send');
             Route::patch('applications/{application}', [JobApplicationController::class, 'update'])->name('applications.update');
             // Retenu après l'entretien : note de recrutement puis pré-inscription au GRH.
+            Route::get('applications/{application}/hiring/options', [HiringController::class, 'options'])->name('applications.hiring.options');
             Route::post('applications/{application}/hiring', [HiringController::class, 'store'])->name('applications.hiring.store');
             Route::post('applications/{application}/hiring/send', [HiringController::class, 'send'])->middleware('throttle:10,1')->name('applications.hiring.send');
             Route::post('applications', [JobApplicationController::class, 'store'])->name('applications.store');

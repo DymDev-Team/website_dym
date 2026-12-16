@@ -43,7 +43,7 @@ use Illuminate\Support\Carbon;
  * @property Verdict|null $verdict
  * @property string|null $verdict_comment
  * @property Carbon|null $verdict_at
- * @property array{contract_type: string, salary: int, start_date: string, end_date: string|null, insurance: bool, dg_note: string|null}|null $hiring
+ * @property array{position?: string, site?: array{id: int, name: string}|null, department?: array{id: int, name: string}|null, role?: array{id: int, name: string}|null, contract_type: string, salary: int, start_date: string, end_date: string|null, insurance: bool, dg_note: string|null}|null $hiring
  * @property int|null $grh_id
  * @property Carbon|null $grh_sent_at
  * @property string|null $grh_error

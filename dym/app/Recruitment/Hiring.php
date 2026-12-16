@@ -38,7 +38,7 @@ class Hiring
      * Save the hiring note, move the candidate to the retained stage and send
      * the pre-registration. Returns the GRH error, null once sent.
      *
-     * @param  array{contract_type: string, salary: int, start_date: string, end_date: string|null, insurance: bool, dg_note: string|null}  $note
+     * @param  array{position?: string, site?: array{id: int, name: string}|null, department?: array{id: int, name: string}|null, role?: array{id: int, name: string}|null, contract_type: string, salary: int, start_date: string, end_date: string|null, insurance: bool, dg_note: string|null}  $note
      */
     public function retain(JobApplication $application, RecruitmentStage $stage, array $note, User $user): ?string
     {
