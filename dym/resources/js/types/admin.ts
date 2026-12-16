@@ -199,15 +199,29 @@ export type Option = { value: string; label: string };
 
 export type StageKind = 'open' | 'hired' | 'rejected';
 
-export type StageRole = 'review' | 'psychotest' | 'dg_review';
+export type StageRole = 'review' | 'psychotest' | 'dg_review' | 'interview';
 
 export type RecruitmentStage = {
     id: number;
     name: string;
     color: string;
     kind: StageKind;
+    // Présent sur le pipeline et la fiche : rôle de l'étape pour le code.
+    role?: StageRole | null;
     // Présent sur le pipeline et la fiche : l'étape propose un e-mail.
     has_email?: boolean;
+};
+
+// Pré-inscription au GRH d'un candidat retenu.
+export type GrhStatus = 'pending' | 'failed' | 'sent';
+
+export type HiringNote = {
+    contract_type: string;
+    salary: number;
+    start_date: string;
+    end_date: string | null;
+    insurance: boolean;
+    dg_note: string | null;
 };
 
 export type Recommendation = 'priority' | 'consider' | 'not_matching';
@@ -237,6 +251,8 @@ export type PipelineCard = {
     created_at: string;
     analysis_status: AnalysisStatus | null;
     offer: string | null;
+    hiring_noted: boolean;
+    grh: GrhStatus | null;
     candidate: {
         name: string;
         summary: string | null;
@@ -323,7 +339,10 @@ export type ApplicationEvent = {
         | 'questionnaire_sent'
         | 'questionnaire_completed'
         | 'dg_reviewed'
-        | 'verdict';
+        | 'verdict'
+        | 'hired'
+        | 'grh_sent'
+        | 'grh_failed';
     data: Record<string, string | number | boolean | null> | null;
     user: string | null;
     created_at: string;
@@ -395,6 +414,14 @@ export type ApplicationFile = {
     questionnaires: CandidateQuestionnaire[];
     // Questionnaire et test à préparer et envoyer, sans les résultats.
     links: CandidateLinks | null;
+    hiring:
+        | (HiringNote & {
+              grh: GrhStatus | null;
+              grh_id: number | null;
+              grh_sent_at: string | null;
+              grh_error: string | null;
+          })
+        | null;
     dg: {
         criteria: string[];
         review: { criterion: string; score: number }[] | null;

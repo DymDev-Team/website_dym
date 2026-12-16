@@ -1,10 +1,12 @@
 import { Link, router } from '@inertiajs/react';
 import {
     AlertTriangle,
+    Check,
     Copy,
     Download,
     Library,
     ListChecks,
+    RotateCw,
     Search,
     Settings2,
     Sparkles,
@@ -20,6 +22,7 @@ import CandidateEmailDialog from '@/components/admin/candidate-email-dialog';
 import { copyRows, downloadCsv } from '@/components/admin/contacts-export';
 import type { ContactRow } from '@/components/admin/contacts-export';
 import CvUploadDialog from '@/components/admin/cv-upload-dialog';
+import HiringDialog from '@/components/admin/hiring-dialog';
 import WhatsappShareDialog from '@/components/admin/whatsapp-share-dialog';
 import {
     AnalysisPending,
@@ -46,6 +49,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes/admin';
 import { contacts, index, show, update } from '@/routes/admin/applications';
+import { send as sendToGrh } from '@/routes/admin/applications/hiring';
 import { index as candidates } from '@/routes/admin/candidates';
 import { show as sourcing } from '@/routes/admin/job-offers/sourcing';
 import { missing } from '@/routes/admin/recruitment/analyses';
@@ -109,18 +113,31 @@ const testLabels: Record<string, string> = {
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' });
 
+// Pré-inscription au GRH, suivie depuis la colonne d'embauche.
+const grhLabels = {
+    sent: 'Pré-inscrit au GRH',
+    pending: 'Envoi au GRH en attente',
+    failed: 'Envoi au GRH échoué',
+};
+
 function Card({
     card,
+    stage,
     selecting,
     checked,
     onToggle,
     canManage,
+    onRetain,
+    onRefuse,
 }: {
     card: PipelineCard;
+    stage: PipelineStage;
     selecting: boolean;
     checked: boolean;
     onToggle: () => void;
     canManage: boolean;
+    onRetain: () => void;
+    onRefuse: () => void;
 }) {
     const { candidate } = card;
     const details = [
@@ -219,9 +236,76 @@ function Card({
         );
     }
 
+    // Sortie de l'entretien, puis suivi de la pré-inscription au GRH.
+    const footer =
+        stage.role === 'interview' && canManage ? (
+            <>
+                <Button size="sm" className="h-7 flex-1" onClick={onRetain}>
+                    Retenir
+                </Button>
+                <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 flex-1"
+                    onClick={onRefuse}
+                >
+                    Refuser
+                </Button>
+            </>
+        ) : stage.kind === 'hired' ? (
+            card.grh === null ? (
+                canManage && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 w-full"
+                        onClick={onRetain}
+                    >
+                        Remplir la note de recrutement
+                    </Button>
+                )
+            ) : (
+                <>
+                    <span
+                        className={cn(
+                            'flex flex-1 items-center gap-1 text-xs',
+                            card.grh === 'sent'
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : card.grh === 'failed'
+                                  ? 'text-destructive'
+                                  : 'text-muted-foreground',
+                        )}
+                    >
+                        {card.grh === 'sent' ? (
+                            <Check className="size-3.5" />
+                        ) : (
+                            <AlertTriangle className="size-3.5" />
+                        )}
+                        {grhLabels[card.grh]}
+                    </span>
+                    {card.grh !== 'sent' && canManage && (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7"
+                            onClick={() =>
+                                router.post(
+                                    sendToGrh.url(card.id),
+                                    {},
+                                    { preserveScroll: true },
+                                )
+                            }
+                        >
+                            <RotateCw />
+                            Renvoyer
+                        </Button>
+                    )}
+                </>
+            )
+        ) : null;
+
     return (
-        <Link
-            href={show(card.id)}
+        <div
             draggable={canManage}
             onDragStart={
                 canManage
@@ -234,10 +318,21 @@ function Card({
                       }
                     : undefined
             }
-            className={`block space-y-2 rounded-lg border bg-background p-3 shadow-xs transition-colors hover:border-foreground/30 ${canManage ? 'cursor-grab active:cursor-grabbing' : ''}`}
+            className={`rounded-lg border bg-background shadow-xs transition-colors hover:border-foreground/30 ${canManage ? 'cursor-grab active:cursor-grabbing' : ''}`}
         >
-            {content}
-        </Link>
+            <Link
+                href={show(card.id)}
+                draggable={false}
+                className="block space-y-2 p-3"
+            >
+                {content}
+            </Link>
+            {footer && (
+                <div className="flex items-center gap-2 border-t px-3 py-2">
+                    {footer}
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -291,6 +386,14 @@ export default function Pipeline({
         applicationId: number;
         stageId: number;
     } | null>(null);
+    // Note de recrutement demandée avant d'entrer dans une étape d'embauche.
+    const [hiring, setHiring] = useState<{
+        applicationId: number;
+        stageId: number;
+        name: string;
+    } | null>(null);
+    const retainedStage = stages.find((s) => s.kind === 'hired');
+    const refusedStage = stages.find((s) => s.kind === 'rejected');
 
     const [selecting, setSelecting] = useState(false);
     const [selection, setSelection] = useState<Selection>(none);
@@ -437,6 +540,61 @@ export default function Pipeline({
         return () => window.clearInterval(timer);
     }, [activeAnalyses]);
 
+    // Après l'entretien : retenu (avec sa note) ou refusé, rien d'autre ;
+    // une fois pré-inscrit au GRH, le candidat ne bouge plus.
+    const move = (card: PipelineCard, target: PipelineStage | undefined) => {
+        if (!target) {
+            return;
+        }
+
+        const from = stages.find((s) => s.id === card.stage_id);
+
+        if (card.grh === 'sent') {
+            toast.error(
+                'Ce candidat est déjà pré-inscrit au GRH : son étape ne change plus.',
+            );
+
+            return;
+        }
+
+        if (from?.role === 'interview' && target.kind === 'open') {
+            toast.error(
+                'Après l’entretien, le candidat est soit retenu, soit refusé.',
+            );
+
+            return;
+        }
+
+        if (target.kind === 'hired') {
+            setHiring({
+                applicationId: card.id,
+                stageId: target.id,
+                name: card.candidate.name,
+            });
+
+            return;
+        }
+
+        router.patch(
+            update.url(card.id),
+            { stage_id: target.id },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => {
+                    if (target.has_email) {
+                        setEmail({
+                            applicationId: card.id,
+                            stageId: target.id,
+                        });
+                    }
+                },
+                onError: (errors) =>
+                    errors.stage_id && toast.error(errors.stage_id),
+            },
+        );
+    };
+
     const drop = (event: DragEvent, stageId: number) => {
         event.preventDefault();
         setDropTarget(null);
@@ -449,18 +607,9 @@ export default function Pipeline({
             return;
         }
 
-        router.patch(
-            update.url(id),
-            { stage_id: stageId },
-            {
-                preserveScroll: true,
-                preserveState: true,
-                onSuccess: () => {
-                    if (stages.find((s) => s.id === stageId)?.has_email) {
-                        setEmail({ applicationId: id, stageId });
-                    }
-                },
-            },
+        move(
+            card,
+            stages.find((s) => s.id === stageId),
         );
     };
 
@@ -696,10 +845,20 @@ export default function Pipeline({
                                 <Card
                                     key={card.id}
                                     card={card}
+                                    stage={stage}
                                     selecting={selecting}
                                     checked={isSelected(card.id)}
                                     onToggle={() => toggle(card.id)}
                                     canManage={canManageApplications}
+                                    onRetain={() =>
+                                        move(
+                                            card,
+                                            stage.kind === 'hired'
+                                                ? stage
+                                                : retainedStage,
+                                        )
+                                    }
+                                    onRefuse={() => move(card, refusedStage)}
                                 />
                             ))}
                             {stage.total > stage.applications.length && (
@@ -806,6 +965,27 @@ export default function Pipeline({
                     stageId={email.stageId}
                     open
                     onOpenChange={(open) => !open && setEmail(null)}
+                />
+            )}
+
+            {hiring && (
+                <HiringDialog
+                    applicationId={hiring.applicationId}
+                    stageId={hiring.stageId}
+                    candidateName={hiring.name}
+                    open
+                    onOpenChange={(open) => !open && setHiring(null)}
+                    onDone={() => {
+                        if (
+                            stages.find((s) => s.id === hiring.stageId)
+                                ?.has_email
+                        ) {
+                            setEmail({
+                                applicationId: hiring.applicationId,
+                                stageId: hiring.stageId,
+                            });
+                        }
+                    }}
                 />
             )}
         </AdminPage>

@@ -16,6 +16,9 @@ enum StageRole: string
     /** Candidates waiting for the managing director's appraisal. */
     case DgReview = 'dg_review';
 
+    /** Interview: candidates only leave it retained or refused. */
+    case Interview = 'interview';
+
     /**
      * Label shown in the admin settings.
      */
@@ -25,6 +28,7 @@ enum StageRole: string
             self::Review => 'Passage automatique',
             self::Psychotest => 'Test psychotechnique',
             self::DgReview => 'Appréciation DG',
+            self::Interview => 'Entretien',
         };
     }
 }

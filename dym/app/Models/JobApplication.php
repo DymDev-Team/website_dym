@@ -43,6 +43,10 @@ use Illuminate\Support\Carbon;
  * @property Verdict|null $verdict
  * @property string|null $verdict_comment
  * @property Carbon|null $verdict_at
+ * @property array{contract_type: string, salary: int, start_date: string, end_date: string|null, insurance: bool, dg_note: string|null}|null $hiring
+ * @property int|null $grh_id
+ * @property Carbon|null $grh_sent_at
+ * @property string|null $grh_error
  * @property Carbon|null $viewed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -58,7 +62,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, ApplicationAnalysis> $analyses
  * @property-read Collection<int, ApplicationEvent> $events
  */
-#[Fillable(['candidate_id', 'job_offer_id', 'stage_id', 'source_id', 'added_by_id', 'message', 'answers', 'cv_path', 'cv_name', 'cv_mime', 'score', 'recommendation', 'test_score', 'dg_score', 'dg_review', 'dg_comment', 'dg_reviewed_by_id', 'dg_reviewed_at', 'verdict', 'verdict_comment', 'verdict_at', 'viewed_at'])]
+#[Fillable(['candidate_id', 'job_offer_id', 'stage_id', 'source_id', 'added_by_id', 'message', 'answers', 'cv_path', 'cv_name', 'cv_mime', 'score', 'recommendation', 'test_score', 'dg_score', 'dg_review', 'dg_comment', 'dg_reviewed_by_id', 'dg_reviewed_at', 'verdict', 'verdict_comment', 'verdict_at', 'hiring', 'grh_id', 'grh_sent_at', 'grh_error', 'viewed_at'])]
 #[Hidden(['cv_path'])]
 class JobApplication extends Model
 {
@@ -87,6 +91,9 @@ class JobApplication extends Model
             'dg_reviewed_at' => 'datetime',
             'verdict' => Verdict::class,
             'verdict_at' => 'datetime',
+            'hiring' => 'json:unicode',
+            'grh_id' => 'integer',
+            'grh_sent_at' => 'datetime',
             'viewed_at' => 'datetime',
         ];
     }

@@ -85,7 +85,7 @@ test('the pipeline gets the test and appraisal stages right after the review sta
         ['En cours d’étude', 'review'],
         ['Test psychotechnique', 'psychotest'],
         ['Appréciation DG', 'dg_review'],
-        ['Entretien', null],
+        ['Entretien', 'interview'],
         ['Retenue', null],
         ['Refusée', null],
     ]);

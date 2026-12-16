@@ -16,6 +16,9 @@ enum ApplicationEventType: string
     case QuestionnaireCompleted = 'questionnaire_completed';
     case DgReviewed = 'dg_reviewed';
     case Verdict = 'verdict';
+    case Hired = 'hired';
+    case GrhSent = 'grh_sent';
+    case GrhFailed = 'grh_failed';
     case AnalysisRequested = 'analysis_requested';
     case AnalysisCompleted = 'analysis_completed';
     case AnalysisFailed = 'analysis_failed';

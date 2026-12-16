@@ -33,6 +33,12 @@ return [
         'key' => env('ANTHROPIC_API_KEY'),
     ],
 
+    // Application RH (GRH) : reçoit les candidats retenus en pré-inscription.
+    'grh' => [
+        'url' => env('GRH_URL', 'https://grh.dym-manufacture.com'),
+        'token' => env('GRH_API_TOKEN'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

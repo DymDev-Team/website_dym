@@ -1,6 +1,7 @@
 import { Form, Link, router } from '@inertiajs/react';
 import {
     AlertTriangle,
+    Check,
     Download,
     FileDown,
     Loader2,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 import AdminPage from '@/components/admin/admin-page';
 import {
     DgSection,
@@ -22,6 +24,7 @@ import CandidateLinksSection from '@/components/admin/candidate-links-section';
 import CandidateQuestionnaireSection from '@/components/admin/candidate-questionnaire-section';
 import DeleteButton from '@/components/admin/delete-button';
 import Field from '@/components/admin/field';
+import HiringDialog from '@/components/admin/hiring-dialog';
 import {
     RecommendationBadge,
     ScoreBadge,
@@ -50,6 +53,7 @@ import {
     show,
     update,
 } from '@/routes/admin/applications';
+import { send as sendToGrh } from '@/routes/admin/applications/hiring';
 import { store as storeNote } from '@/routes/admin/applications/notes';
 import {
     destroy as destroyCandidate,
@@ -218,6 +222,10 @@ function AssignmentPanel({
     );
 }
 
+const fcfa = new Intl.NumberFormat('fr-FR');
+
+const day = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' });
+
 function eventLabel(event: ApplicationEvent): ReactNode {
     const data = event.data ?? {};
 
@@ -264,6 +272,12 @@ function eventLabel(event: ApplicationEvent): ReactNode {
             return `Appréciation DG : ${data.score} / 100`;
         case 'verdict':
             return `Avis de l’IA : ${data.label}`;
+        case 'hired':
+            return `Retenu : ${data.contract_type}, ${fcfa.format(Number(data.salary))} FCFA, prise de fonction le ${day.format(new Date(String(data.start_date)))}`;
+        case 'grh_sent':
+            return 'Pré-inscrit parmi les employés du GRH';
+        case 'grh_failed':
+            return `Envoi au GRH échoué : ${data.error}`;
         case 'note':
             return (
                 <span className="whitespace-pre-line text-foreground">
@@ -604,6 +618,115 @@ function Analysis({
  * AI analysis score alone, for the people who may see it without the rest of
  * the evaluation: analysis, test, DG appraisal and answers stay hidden.
  */
+// Note de recrutement et pré-inscription au GRH du candidat retenu.
+function HiringSection({
+    application,
+    canManage,
+    onEdit,
+}: {
+    application: ApplicationFile;
+    canManage: boolean;
+    onEdit: () => void;
+}) {
+    const hiring = application.hiring;
+    const [sending, setSending] = useState(false);
+
+    if (!hiring) {
+        return (
+            <section className="space-y-3 rounded-xl border p-5">
+                <h2 className="text-sm font-semibold">Note de recrutement</h2>
+                <p className="text-sm text-muted-foreground">
+                    À remplir pour pré-inscrire le candidat au GRH.
+                </p>
+                <Button className="w-full" onClick={onEdit}>
+                    Remplir la note
+                </Button>
+            </section>
+        );
+    }
+
+    const rows: [string, ReactNode][] = [
+        ['Contrat', hiring.contract_type],
+        ['Rémunération', `${fcfa.format(hiring.salary)} FCFA / mois`],
+        ['Prise de fonction', day.format(new Date(hiring.start_date))],
+        ...(hiring.end_date
+            ? ([['Fin du contrat', day.format(new Date(hiring.end_date))]] as [
+                  string,
+                  ReactNode,
+              ][])
+            : []),
+        ['Assurance', hiring.insurance ? 'Oui' : 'Non'],
+    ];
+
+    return (
+        <section className="space-y-3 rounded-xl border p-5">
+            <h2 className="text-sm font-semibold">Note de recrutement</h2>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                {rows.map(([label, value]) => (
+                    <div key={label} className="contents">
+                        <dt className="text-muted-foreground">{label}</dt>
+                        <dd>{value}</dd>
+                    </div>
+                ))}
+            </dl>
+            {hiring.dg_note && (
+                <div className="text-sm">
+                    <p className="text-muted-foreground">Note du DG</p>
+                    <p className="whitespace-pre-line">{hiring.dg_note}</p>
+                </div>
+            )}
+
+            {hiring.grh === 'sent' ? (
+                <p className="flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-300">
+                    <Check className="size-4" />
+                    Pré-inscrit au GRH
+                    {hiring.grh_sent_at &&
+                        ` le ${day.format(new Date(hiring.grh_sent_at))}`}
+                </p>
+            ) : (
+                <>
+                    <p className="flex items-start gap-1.5 text-sm text-destructive">
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                        {hiring.grh_error
+                            ? `Pas encore au GRH : ${hiring.grh_error}`
+                            : 'Pas encore envoyé au GRH.'}
+                    </p>
+                    {canManage && (
+                        <div className="flex gap-2">
+                            <Button
+                                size="sm"
+                                className="flex-1"
+                                disabled={sending}
+                                onClick={() =>
+                                    router.post(
+                                        sendToGrh.url(application.id),
+                                        {},
+                                        {
+                                            preserveScroll: true,
+                                            onStart: () => setSending(true),
+                                            onFinish: () => setSending(false),
+                                        },
+                                    )
+                                }
+                            >
+                                {sending ? <Spinner /> : <RefreshCw />}
+                                Renvoyer au GRH
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={onEdit}
+                            >
+                                Modifier
+                            </Button>
+                        </div>
+                    )}
+                </>
+            )}
+        </section>
+    );
+}
+
 function AiScore({ score }: { score: number | null }) {
     return (
         <Section title="Note de l’analyse IA">
@@ -682,8 +805,21 @@ export default function ApplicationShow({
         .filter((s) => s.has_email)
         .map((s) => ({ id: s.id, name: s.name }));
 
+    const currentStage = stages.find((s) => s.id === application.stage_id);
+    const atInterview = currentStage?.role === 'interview';
+    // Une fois pré-inscrit au GRH, le candidat ne change plus d'étape.
+    const locked = application.hiring?.grh === 'sent';
+    // Note de recrutement demandée avant d'entrer dans une étape d'embauche.
+    const [hiringStage, setHiringStage] = useState<number | null>(null);
+
     const changeStage = (value: string) => {
         const stageId = Number(value);
+
+        if (stages.find((s) => s.id === stageId)?.kind === 'hired') {
+            setHiringStage(stageId);
+
+            return;
+        }
 
         router.patch(
             update.url(application.id),
@@ -696,6 +832,8 @@ export default function ApplicationShow({
                         setEmail({ stageId, picker: false });
                     }
                 },
+                onError: (errors) =>
+                    errors.stage_id && toast.error(errors.stage_id),
             },
         );
     };
@@ -1014,6 +1152,7 @@ export default function ApplicationShow({
                                 <Select
                                     value={String(application.stage_id)}
                                     onValueChange={changeStage}
+                                    disabled={locked}
                                 >
                                     <SelectTrigger
                                         id="stage"
@@ -1026,6 +1165,11 @@ export default function ApplicationShow({
                                             <SelectItem
                                                 key={s.id}
                                                 value={String(s.id)}
+                                                disabled={
+                                                    atInterview &&
+                                                    s.kind === 'open' &&
+                                                    s.id !== currentStage?.id
+                                                }
                                             >
                                                 <StageDot color={s.color} />
                                                 {s.name}
@@ -1038,6 +1182,59 @@ export default function ApplicationShow({
                                     {stages.find(
                                         (s) => s.id === application.stage_id,
                                     )?.name ?? '—'}
+                                </p>
+                            )}
+                            {canManageApplications && atInterview && (
+                                <div className="flex gap-2">
+                                    <Button
+                                        size="sm"
+                                        className="flex-1"
+                                        disabled={
+                                            !stages.some(
+                                                (s) => s.kind === 'hired',
+                                            )
+                                        }
+                                        onClick={() =>
+                                            changeStage(
+                                                String(
+                                                    stages.find(
+                                                        (s) =>
+                                                            s.kind === 'hired',
+                                                    )?.id,
+                                                ),
+                                            )
+                                        }
+                                    >
+                                        Retenir
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="flex-1"
+                                        disabled={
+                                            !stages.some(
+                                                (s) => s.kind === 'rejected',
+                                            )
+                                        }
+                                        onClick={() =>
+                                            changeStage(
+                                                String(
+                                                    stages.find(
+                                                        (s) =>
+                                                            s.kind ===
+                                                            'rejected',
+                                                    )?.id,
+                                                ),
+                                            )
+                                        }
+                                    >
+                                        Refuser
+                                    </Button>
+                                </div>
+                            )}
+                            {locked && (
+                                <p className="text-xs text-muted-foreground">
+                                    Pré-inscrit au GRH : l’étape ne change plus.
                                 </p>
                             )}
                         </div>
@@ -1145,6 +1342,16 @@ export default function ApplicationShow({
                         </div>
                     </section>
 
+                    {(application.hiring ||
+                        (currentStage?.kind === 'hired' &&
+                            canManageApplications)) && (
+                        <HiringSection
+                            application={application}
+                            canManage={canManageApplications}
+                            onEdit={() => setHiringStage(application.stage_id)}
+                        />
+                    )}
+
                     {canManageAssignments && (
                         <AssignmentPanel
                             applicationId={application.id}
@@ -1250,6 +1457,25 @@ export default function ApplicationShow({
                     templates={email.picker ? templates : undefined}
                     open
                     onOpenChange={(open) => !open && setEmail(null)}
+                />
+            )}
+
+            {hiringStage !== null && (
+                <HiringDialog
+                    applicationId={application.id}
+                    stageId={hiringStage}
+                    candidateName={candidate.display_name}
+                    initial={application.hiring}
+                    open
+                    onOpenChange={(open) => !open && setHiringStage(null)}
+                    onDone={() => {
+                        if (
+                            hiringStage !== application.stage_id &&
+                            stages.find((s) => s.id === hiringStage)?.has_email
+                        ) {
+                            setEmail({ stageId: hiringStage, picker: false });
+                        }
+                    }}
                 />
             )}
         </AdminPage>

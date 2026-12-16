@@ -6,6 +6,7 @@ use App\Enums\AnalysisStatus;
 use App\Enums\ApplicationEventType;
 use App\Enums\Recommendation;
 use App\Enums\RecruitmentOptionType;
+use App\Enums\StageKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreManualApplicationRequest;
 use App\Http\Requests\Admin\UpdateJobApplicationRequest;
@@ -21,6 +22,7 @@ use App\Recruitment\AnalysisRunner;
 use App\Recruitment\ApplicationIntake;
 use App\Recruitment\CandidateQuestionnaireCatalog;
 use App\Recruitment\CandidateQuestionnaireInvitation;
+use App\Recruitment\Hiring;
 use App\Recruitment\PsychotestInvitation;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -33,6 +35,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -96,6 +99,7 @@ class JobApplicationController extends Controller
             'stages' => $stages->map(fn (RecruitmentStage $stage) => [
                 ...$stage->only(['id', 'name', 'color']),
                 'kind' => $stage->kind->value,
+                'role' => $stage->role?->value,
                 'has_email' => $stage->hasEmail(),
                 'total' => $query()->where('stage_id', $stage->id)->count(),
                 'applications' => $query()
@@ -282,6 +286,13 @@ class JobApplicationController extends Controller
                     'weights' => RecruitmentSetting::weights(),
                     'verdict' => null,
                 ],
+                'hiring' => ($viewAssessments || $manageApplications) && $application->hiring !== null ? [
+                    ...$application->hiring,
+                    'grh' => $this->grhStatus($application),
+                    'grh_id' => $application->grh_id,
+                    'grh_sent_at' => $application->grh_sent_at,
+                    'grh_error' => $application->grh_error,
+                ] : null,
                 // Les sections complètes ne servent à préparer et envoyer qu'avec la
                 // gestion et les évaluations ; sinon celle-ci les remplace, sans les réponses.
                 'links' => $sendLinks && ! ($manageApplications && $viewAssessments) ? $this->links($application) : null,
@@ -290,6 +301,7 @@ class JobApplicationController extends Controller
             'stages' => RecruitmentStage::query()->ordered()->get()->map(fn (RecruitmentStage $stage) => [
                 ...$stage->only(['id', 'name', 'color']),
                 'kind' => $stage->kind->value,
+                'role' => $stage->role?->value,
                 'has_email' => $stage->hasEmail(),
             ]),
             'offers' => $manageApplications ? JobOffer::query()->latest()->get(['id', 'title']) : [],
@@ -348,6 +360,14 @@ class JobApplicationController extends Controller
         $id = fn (string $key) => $request->filled($key) ? $request->integer($key) : null;
 
         if ($request->has('stage_id') && $id('stage_id') !== $application->stage_id) {
+            $target = RecruitmentStage::query()->findOrFail($id('stage_id'));
+            $reason = Hiring::refusal($application, $target)
+                ?? ($target->kind === StageKind::Hired ? 'Retenez le candidat avec « Retenir » pour remplir sa note de recrutement.' : null);
+
+            if ($reason !== null) {
+                throw ValidationException::withMessages(['stage_id' => $reason]);
+            }
+
             $from = $application->stage->name;
             $application->update(['stage_id' => $id('stage_id')]);
             $application->record(ApplicationEventType::StageChanged, ['from' => $from, 'to' => $application->refresh()->stage->name], $user);
@@ -591,6 +611,8 @@ class JobApplicationController extends Controller
             'created_at' => $application->created_at,
             'analysis_status' => $viewAssessments ? $application->latestAnalysis?->status->value : null,
             'offer' => $application->jobOffer?->title,
+            'hiring_noted' => $application->hiring !== null,
+            'grh' => $this->grhStatus($application),
             'candidate' => [
                 'name' => $candidate->display_name,
                 'summary' => $candidate->summary,
@@ -599,6 +621,19 @@ class JobApplicationController extends Controller
                 'years_experience' => $candidate->years_experience,
             ],
         ];
+    }
+
+    /**
+     * Where the pre-registration in the GRH stands, once a hiring note exists.
+     */
+    private function grhStatus(JobApplication $application): ?string
+    {
+        return match (true) {
+            $application->grh_sent_at !== null => 'sent',
+            $application->hiring === null => null,
+            filled($application->grh_error) => 'failed',
+            default => 'pending',
+        };
     }
 
     /**
