@@ -41,9 +41,10 @@ class ProjectController extends Controller
     public function store(SaveProjectRequest $request): RedirectResponse
     {
         Project::query()->create([
-            ...$request->safe()->except(['image', 'image_media']),
+            ...$request->safe()->except(['image', 'image_media', 'gallery']),
             'position' => $request->integer('position', (int) Project::query()->max('position') + 1),
             'image' => $this->storeUpload($request, 'image', 'projects'),
+            'gallery' => $this->gallery($request),
         ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Réalisation créée.']);
@@ -67,9 +68,10 @@ class ProjectController extends Controller
     public function update(SaveProjectRequest $request, Project $project): RedirectResponse
     {
         $project->update([
-            ...$request->safe()->except(['image', 'image_media']),
+            ...$request->safe()->except(['image', 'image_media', 'gallery']),
             'position' => $request->integer('position', $project->position),
             'image' => $this->storeUpload($request, 'image', 'projects', $project->image),
+            'gallery' => $this->gallery($request),
         ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Réalisation mise à jour.']);
@@ -88,5 +90,21 @@ class ProjectController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Réalisation supprimée.']);
 
         return to_route('admin.projects.index');
+    }
+
+    /**
+     * Other photos of the project page, in the chosen order. They stay in the
+     * media library when removed: it is where unused images are deleted.
+     *
+     * @return list<array{path: string, caption: string|null}>|null
+     */
+    private function gallery(SaveProjectRequest $request): ?array
+    {
+        $photos = array_map(fn (array $photo) => [
+            'path' => $photo['path'],
+            'caption' => $photo['caption'] ?? null,
+        ], array_values($request->validated('gallery') ?? []));
+
+        return $photos === [] ? null : $photos;
     }
 }

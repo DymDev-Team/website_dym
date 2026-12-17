@@ -110,6 +110,13 @@ class MediaLibrary
                 }
             });
 
+        Project::query()->whereNotNull('gallery')->get(['gallery', 'title'])
+            ->each(function (Project $project) use (&$usages) {
+                foreach ($project->gallery ?? [] as $photo) {
+                    $usages[$photo['path']][] = 'Réalisation « '.$project->title.' » (galerie)';
+                }
+            });
+
         $logo = Setting::query()->whereKey('logo_path')->value('value');
 
         if (filled($logo)) {

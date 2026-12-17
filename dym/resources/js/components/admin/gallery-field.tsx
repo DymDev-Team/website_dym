@@ -21,9 +21,10 @@ type Props = {
 
 type Uploaded = { items: { path: string; url: string }[] };
 
-// Photos d'un article : envoyées une à une dans la médiathèque dès qu'on les
-// choisit (pas de gros envoi groupé), ou reprises de la médiathèque. Le
-// formulaire ne transmet que leurs chemins, dans l'ordre, avec les légendes.
+// Photos d'un article ou d'une réalisation : envoyées une à une dans la
+// médiathèque dès qu'on les choisit (pas de gros envoi groupé), ou reprises de
+// la médiathèque. Le formulaire ne transmet que leurs chemins, dans l'ordre,
+// avec les légendes.
 export default function GalleryField({
     name,
     label,

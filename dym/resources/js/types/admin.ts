@@ -30,6 +30,7 @@ export type Project = Timestamps &
         description: string | null;
         image: string;
         image_url: string | null;
+        gallery_photos: GalleryPhoto[];
     };
 
 export type Equipment = Timestamps &
@@ -84,7 +85,7 @@ export type Post = Timestamps & {
     published_at: string | null;
 };
 
-// Photo d'un article, mise en page façon magazine sur le site.
+// Photo de la galerie d'un article ou d'une réalisation.
 export type GalleryPhoto = {
     path: string;
     url: string | null;

@@ -2,6 +2,7 @@ import { Form, Link } from '@inertiajs/react';
 import AdminPage from '@/components/admin/admin-page';
 import Field from '@/components/admin/field';
 import { FormActions, PublishFields } from '@/components/admin/form-parts';
+import GalleryField from '@/components/admin/gallery-field';
 import ImageField from '@/components/admin/image-field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -24,6 +25,10 @@ const categories = [
     'Mobilier découpé',
 ];
 
+// Première erreur d'une photo (« gallery.2.path »…) ou de la liste.
+const firstError = (errors: Record<string, string>, prefix: string) =>
+    Object.entries(errors).find(([key]) => key.startsWith(prefix))?.[1];
+
 export default function ProjectForm({ project, nextPosition = 1 }: Props) {
     return (
         <AdminPage
@@ -34,7 +39,10 @@ export default function ProjectForm({ project, nextPosition = 1 }: Props) {
             }
         >
             {project?.is_published && (
-                <Link href={projectShow(project.id)} className="mb-6 inline-flex text-sm underline underline-offset-4">
+                <Link
+                    href={projectShow(project.id)}
+                    className="mb-6 inline-flex text-sm underline underline-offset-4"
+                >
                     Voir la page publique
                 </Link>
             )}
@@ -92,10 +100,18 @@ export default function ProjectForm({ project, nextPosition = 1 }: Props) {
 
                         <ImageField
                             name="image"
-                            label="Photo"
+                            label="Photo principale"
                             currentUrl={project?.image_url}
                             required
                             error={errors.image ?? errors.image_media}
+                        />
+
+                        <GalleryField
+                            name="gallery"
+                            label="Autres photos"
+                            hint="Affichées sur la page de la réalisation, sous la photo principale. Utilisez les flèches pour changer l’ordre."
+                            photos={project?.gallery_photos ?? []}
+                            error={firstError(errors, 'gallery')}
                         />
 
                         <PublishFields

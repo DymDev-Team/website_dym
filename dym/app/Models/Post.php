@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\HasGallery;
 use App\Concerns\HasMediaUrls;
 use Database\Factories\PostFactory;
 use Illuminate\Database\Eloquent\Attributes\Appends;
@@ -36,7 +37,7 @@ use Illuminate\Support\Str;
 class Post extends Model
 {
     /** @use HasFactory<PostFactory> */
-    use HasFactory, HasMediaUrls;
+    use HasFactory, HasGallery, HasMediaUrls;
 
     /**
      * Get the attributes that should be cast.
@@ -111,19 +112,5 @@ class Post extends Model
     protected function imageUrl(): Attribute
     {
         return Attribute::get(fn () => $this->mediaUrl($this->image));
-    }
-
-    /**
-     * Photos of the article, in the chosen order, with their public URL.
-     *
-     * @return Attribute<list<array{path: string, url: string|null, caption: string|null}>, never>
-     */
-    protected function galleryPhotos(): Attribute
-    {
-        return Attribute::get(fn () => array_map(fn (array $photo) => [
-            'path' => $photo['path'],
-            'url' => $this->mediaUrl($photo['path']),
-            'caption' => $photo['caption'] ?? null,
-        ], $this->gallery ?? []));
     }
 }

@@ -31,6 +31,10 @@ class SaveProjectRequest extends FormRequest
             'image' => [Rule::requiredIf($this->route('project') === null && ! $this->filled('image_media')), 'nullable', 'image', 'max:5120'],
             // Image choisie dans la médiathèque à la place d'un envoi.
             'image_media' => ['nullable', 'string', new ExistingMedia],
+            // Autres photos de la page, déjà dans la médiathèque, dans l'ordre choisi.
+            'gallery' => ['nullable', 'array', 'max:30'],
+            'gallery.*.path' => ['required', 'string', new ExistingMedia],
+            'gallery.*.caption' => ['nullable', 'string', 'max:200'],
             'position' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'is_published' => ['boolean'],
         ];
