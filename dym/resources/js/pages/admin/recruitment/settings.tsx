@@ -126,6 +126,7 @@ const taskLabels: Record<string, string> = {
     sourcing: 'Recherche dans la base',
     psychotest: 'Tests psychotechniques',
     verdict: 'Avis de recrutement',
+    job_description: 'Fiches de poste',
 };
 
 const money = new Intl.NumberFormat('fr-FR', {

@@ -446,6 +446,21 @@ export type ApplicationFile = {
             at: string | null;
         } | null;
     };
+    // Fiche de poste rédigée par l'IA puis relue (gestionnaires seulement).
+    job_description: JobDescription | null;
+    job_description_at: string | null;
+};
+
+export type JobDescription = {
+    title: string;
+    purpose: string;
+    reports_to: string;
+    missions: { title: string; tasks: string[] }[];
+    technical_skills: string[];
+    soft_skills: string[];
+    objectives: string[];
+    onboarding: string[];
+    conditions: string[];
 };
 
 export type CandidateQuestionnaireQuestion = {

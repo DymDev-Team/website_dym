@@ -38,6 +38,8 @@ class AiCall extends Model
 
     public const VERDICT = 'verdict';
 
+    public const JOB_DESCRIPTION = 'job_description';
+
     protected $table = 'recruitment_ai_calls';
 
     /**

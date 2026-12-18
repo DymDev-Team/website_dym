@@ -25,6 +25,7 @@ import CandidateQuestionnaireSection from '@/components/admin/candidate-question
 import DeleteButton from '@/components/admin/delete-button';
 import Field from '@/components/admin/field';
 import HiringDialog from '@/components/admin/hiring-dialog';
+import JobDescriptionSection from '@/components/admin/job-description-section';
 import {
     RecommendationBadge,
     ScoreBadge,
@@ -911,6 +912,15 @@ export default function ApplicationShow({
                             aiBlockedReason={aiBlockedReason}
                             canEdit={canReviewDg}
                             canGenerateVerdict={canManageApplications}
+                        />
+                    )}
+
+                    {canManageApplications && (
+                        <JobDescriptionSection
+                            applicationId={application.id}
+                            description={application.job_description}
+                            updatedAt={application.job_description_at}
+                            aiBlockedReason={aiBlockedReason}
                         />
                     )}
 

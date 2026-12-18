@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\DgReviewController;
 use App\Http\Controllers\Admin\EquipmentController;
 use App\Http\Controllers\Admin\HiringController;
 use App\Http\Controllers\Admin\JobApplicationController;
+use App\Http\Controllers\Admin\JobDescriptionController;
 use App\Http\Controllers\Admin\JobOfferController;
 use App\Http\Controllers\Admin\LegalPageController;
 use App\Http\Controllers\Admin\MediaController;
@@ -94,6 +95,10 @@ Route::prefix('admin')
             Route::get('applications/{application}/hiring/options', [HiringController::class, 'options'])->name('applications.hiring.options');
             Route::post('applications/{application}/hiring', [HiringController::class, 'store'])->name('applications.hiring.store');
             Route::post('applications/{application}/hiring/send', [HiringController::class, 'send'])->middleware('throttle:10,1')->name('applications.hiring.send');
+            // Fiche de poste rédigée par l'IA, relue par l'équipe, exportée en PDF.
+            Route::post('applications/{application}/job-description', [JobDescriptionController::class, 'store'])->middleware('throttle:10,1')->name('applications.job-description.store');
+            Route::put('applications/{application}/job-description', [JobDescriptionController::class, 'update'])->name('applications.job-description.update');
+            Route::get('applications/{application}/job-description/pdf', [JobDescriptionController::class, 'pdf'])->name('applications.job-description.pdf');
             Route::post('applications', [JobApplicationController::class, 'store'])->name('applications.store');
         });
 
