@@ -293,9 +293,9 @@ class JobApplicationController extends Controller
                     'grh_sent_at' => $application->grh_sent_at,
                     'grh_error' => $application->grh_error,
                 ] : null,
-                // Fiche de poste : rédigée et relue par qui gère les dossiers.
-                'job_description' => $manageApplications ? $application->job_description : null,
+                // Fiche de poste (ouverte dans sa modale) : date de la dernière version.
                 'job_description_at' => $manageApplications ? $application->job_description_at : null,
+                'job_description_sent_at' => $manageApplications ? $application->job_description_sent_at : null,
                 // Les sections complètes ne servent à préparer et envoyer qu'avec la
                 // gestion et les évaluations ; sinon celle-ci les remplace, sans les réponses.
                 'links' => $sendLinks && ! ($manageApplications && $viewAssessments) ? $this->links($application) : null,

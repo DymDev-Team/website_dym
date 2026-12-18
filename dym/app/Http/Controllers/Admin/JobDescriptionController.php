@@ -4,27 +4,38 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\JobApplication;
+use App\Recruitment\AiGuard;
 use App\Recruitment\Exceptions\PermanentAnalysisError;
 use App\Recruitment\Exceptions\TransientAnalysisError;
+use App\Recruitment\Hiring;
+use App\Recruitment\JobDescriptionPdf;
 use App\Recruitment\JobDescriptionWriter;
-use Dompdf\Dompdf;
-use Dompdf\Options;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Str;
-use Inertia\Inertia;
 
 /**
  * Job description of a retained candidate: drafted by the AI, then reviewed
- * and edited by the team, and exported as a PDF.
+ * and edited by the team, and exported as a PDF. Served as JSON to the
+ * dialog that ends the hiring of a candidate, from the pipeline or the file.
  */
 class JobDescriptionController extends Controller
 {
     /**
+     * The description, if any, and why the AI cannot write it.
+     */
+    public function show(JobApplication $application, AiGuard $guard): JsonResponse
+    {
+        return response()->json([
+            ...$this->payload($application),
+            'blocked' => $guard->blockedReason(),
+        ]);
+    }
+
+    /**
      * Write the description with the AI (again, replacing any edits).
      */
-    public function store(JobApplication $application, JobDescriptionWriter $writer): RedirectResponse
+    public function store(JobApplication $application, JobDescriptionWriter $writer): JsonResponse
     {
         if (function_exists('set_time_limit')) {
             @set_time_limit((int) config('recruitment.timeout') + 60);
@@ -35,18 +46,18 @@ class JobDescriptionController extends Controller
         try {
             $description = $writer->write($application);
         } catch (PermanentAnalysisError|TransientAnalysisError $e) {
-            return $this->toast('error', 'Fiche de poste indisponible : '.$e->getMessage());
+            return response()->json(['message' => 'Fiche de poste indisponible : '.$e->getMessage()], 422);
         }
 
         $application->update(['job_description' => $description, 'job_description_at' => now()]);
 
-        return $this->toast('success', 'Fiche de poste rédigée : relisez-la avant de la transmettre.');
+        return response()->json($this->payload($application));
     }
 
     /**
      * Save the description as reviewed by the team.
      */
-    public function update(Request $request, JobApplication $application): RedirectResponse
+    public function update(Request $request, JobApplication $application): JsonResponse
     {
         abort_if($application->job_description === null, 404);
 
@@ -55,7 +66,7 @@ class JobDescriptionController extends Controller
             'job_description_at' => now(),
         ]);
 
-        return $this->toast('success', 'Fiche de poste enregistrée.');
+        return response()->json($this->payload($application));
     }
 
     /**
@@ -65,36 +76,42 @@ class JobDescriptionController extends Controller
     {
         abort_if($application->job_description === null, 404, 'Aucune fiche de poste à exporter.');
 
-        $application->loadMissing(['candidate', 'jobOffer:id,title']);
-
-        $options = new Options;
-        $options->set('defaultFont', 'DejaVu Sans');
-        $options->set('isRemoteEnabled', false);
-
-        $pdf = new Dompdf($options);
-        $pdf->loadHtml(view('admin.recruitment.job-description', [
-            'application' => $application,
-            'description' => $application->job_description,
-        ])->render(), 'UTF-8');
-        $pdf->setPaper('a4', 'portrait');
-        $pdf->render();
-
-        $font = $pdf->getFontMetrics()->getFont('DejaVu Sans');
-        $pdf->getCanvas()->page_text(486, 814, 'Page {PAGE_NUM} / {PAGE_COUNT}', $font, 8, [0.42, 0.42, 0.42]);
-
-        $name = Str::slug($application->candidate->display_name) ?: 'candidat';
-
-        return response($pdf->output(), 200, [
+        return response(JobDescriptionPdf::render($application), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="fiche-de-poste-'.$name.'.pdf"',
+            'Content-Disposition' => 'attachment; filename="'.JobDescriptionPdf::filename($application).'"',
             'Cache-Control' => 'private, no-store, max-age=0',
         ]);
     }
 
-    private function toast(string $type, string $message): RedirectResponse
+    /**
+     * Send the description to the GRH, joined to the pre-registration.
+     */
+    public function send(Request $request, JobApplication $application, Hiring $hiring): JsonResponse
     {
-        Inertia::flash('toast', ['type' => $type, 'message' => $message]);
+        abort_if($application->job_description === null, 404);
 
-        return back();
+        if ($application->hiring === null) {
+            return response()->json(['message' => 'Remplissez d’abord la note de recrutement.'], 422);
+        }
+
+        $error = $hiring->sendJobDescription($application, $request->user());
+
+        return $error === null
+            ? response()->json($this->payload($application->refresh()))
+            : response()->json(['message' => 'Envoi au GRH impossible : '.$error], 422);
+    }
+
+    /**
+     * @return array{description: array<string, mixed>|null, updated_at: string|null, sent_at: string|null, can_send: bool}
+     */
+    private function payload(JobApplication $application): array
+    {
+        return [
+            'description' => $application->job_description,
+            'updated_at' => $application->job_description_at?->toIso8601String(),
+            'sent_at' => $application->job_description_sent_at?->toIso8601String(),
+            // Envoyée au GRH avec la pré-inscription, donc après la note de recrutement.
+            'can_send' => $application->hiring !== null,
+        ];
     }
 }

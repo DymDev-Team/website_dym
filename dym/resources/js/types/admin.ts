@@ -446,9 +446,9 @@ export type ApplicationFile = {
             at: string | null;
         } | null;
     };
-    // Fiche de poste rédigée par l'IA puis relue (gestionnaires seulement).
-    job_description: JobDescription | null;
+    // Date de la fiche de poste, ouverte dans sa modale (gestionnaires).
     job_description_at: string | null;
+    job_description_sent_at: string | null;
 };
 
 export type JobDescription = {

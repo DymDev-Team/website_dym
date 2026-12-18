@@ -148,7 +148,7 @@ export function AnalysisPending({ status }: { status: AnalysisStatus | null }) {
 }
 
 // Jeton CSRF lu dans le cookie posé par Laravel, pour les envois hors Inertia.
-function xsrfToken(): string {
+export function xsrfToken(): string {
     const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
 
     return match ? decodeURIComponent(match[1]) : '';

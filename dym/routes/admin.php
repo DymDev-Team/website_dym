@@ -96,8 +96,10 @@ Route::prefix('admin')
             Route::post('applications/{application}/hiring', [HiringController::class, 'store'])->name('applications.hiring.store');
             Route::post('applications/{application}/hiring/send', [HiringController::class, 'send'])->middleware('throttle:10,1')->name('applications.hiring.send');
             // Fiche de poste rédigée par l'IA, relue par l'équipe, exportée en PDF.
+            Route::get('applications/{application}/job-description', [JobDescriptionController::class, 'show'])->name('applications.job-description.show');
             Route::post('applications/{application}/job-description', [JobDescriptionController::class, 'store'])->middleware('throttle:10,1')->name('applications.job-description.store');
             Route::put('applications/{application}/job-description', [JobDescriptionController::class, 'update'])->name('applications.job-description.update');
+            Route::post('applications/{application}/job-description/send', [JobDescriptionController::class, 'send'])->middleware('throttle:10,1')->name('applications.job-description.send');
             Route::get('applications/{application}/job-description/pdf', [JobDescriptionController::class, 'pdf'])->name('applications.job-description.pdf');
             Route::post('applications', [JobApplicationController::class, 'store'])->name('applications.store');
         });

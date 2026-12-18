@@ -23,6 +23,7 @@ import { copyRows, downloadCsv } from '@/components/admin/contacts-export';
 import type { ContactRow } from '@/components/admin/contacts-export';
 import CvUploadDialog from '@/components/admin/cv-upload-dialog';
 import HiringDialog from '@/components/admin/hiring-dialog';
+import JobDescriptionDialog from '@/components/admin/job-description-dialog';
 import WhatsappShareDialog from '@/components/admin/whatsapp-share-dialog';
 import {
     AnalysisPending,
@@ -392,6 +393,11 @@ export default function Pipeline({
         stageId: number;
         name: string;
     } | null>(null);
+    // Fiche de poste : dernière modale quand le candidat est retenu.
+    type Retained = { applicationId: number; name: string };
+    const [jobDescription, setJobDescription] = useState<Retained | null>(null);
+    const [jobDescriptionAfterEmail, setJobDescriptionAfterEmail] =
+        useState<Retained | null>(null);
     const retainedStage = stages.find((s) => s.kind === 'hired');
     const refusedStage = stages.find((s) => s.kind === 'rejected');
 
@@ -964,7 +970,16 @@ export default function Pipeline({
                     applicationId={email.applicationId}
                     stageId={email.stageId}
                     open
-                    onOpenChange={(open) => !open && setEmail(null)}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setEmail(null);
+
+                            if (jobDescriptionAfterEmail) {
+                                setJobDescription(jobDescriptionAfterEmail);
+                                setJobDescriptionAfterEmail(null);
+                            }
+                        }
+                    }}
                 />
             )}
 
@@ -976,6 +991,11 @@ export default function Pipeline({
                     open
                     onOpenChange={(open) => !open && setHiring(null)}
                     onDone={() => {
+                        const retained = {
+                            applicationId: hiring.applicationId,
+                            name: hiring.name,
+                        };
+
                         if (
                             stages.find((s) => s.id === hiring.stageId)
                                 ?.has_email
@@ -984,8 +1004,20 @@ export default function Pipeline({
                                 applicationId: hiring.applicationId,
                                 stageId: hiring.stageId,
                             });
+                            setJobDescriptionAfterEmail(retained);
+                        } else {
+                            setJobDescription(retained);
                         }
                     }}
+                />
+            )}
+
+            {jobDescription && (
+                <JobDescriptionDialog
+                    applicationId={jobDescription.applicationId}
+                    candidateName={jobDescription.name}
+                    open
+                    onOpenChange={(open) => !open && setJobDescription(null)}
                 />
             )}
         </AdminPage>

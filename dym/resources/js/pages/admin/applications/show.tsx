@@ -25,7 +25,7 @@ import CandidateQuestionnaireSection from '@/components/admin/candidate-question
 import DeleteButton from '@/components/admin/delete-button';
 import Field from '@/components/admin/field';
 import HiringDialog from '@/components/admin/hiring-dialog';
-import JobDescriptionSection from '@/components/admin/job-description-section';
+import JobDescriptionDialog from '@/components/admin/job-description-dialog';
 import {
     RecommendationBadge,
     ScoreBadge,
@@ -55,6 +55,7 @@ import {
     update,
 } from '@/routes/admin/applications';
 import { send as sendToGrh } from '@/routes/admin/applications/hiring';
+import { pdf as jobDescriptionPdf } from '@/routes/admin/applications/job-description';
 import { store as storeNote } from '@/routes/admin/applications/notes';
 import {
     destroy as destroyCandidate,
@@ -624,10 +625,12 @@ function HiringSection({
     application,
     canManage,
     onEdit,
+    onJobDescription,
 }: {
     application: ApplicationFile;
     canManage: boolean;
     onEdit: () => void;
+    onJobDescription: () => void;
 }) {
     const hiring = application.hiring;
     const [sending, setSending] = useState(false);
@@ -729,6 +732,44 @@ function HiringSection({
                     )}
                 </>
             )}
+
+            {canManage && (
+                <div className="space-y-2 border-t pt-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-sm font-medium">Fiche de poste</p>
+                        <p className="text-xs text-muted-foreground">
+                            {!application.job_description_at
+                                ? 'Pas encore rédigée'
+                                : application.job_description_sent_at &&
+                                    application.job_description_sent_at >=
+                                        application.job_description_at
+                                  ? `Envoyée au GRH le ${day.format(new Date(application.job_description_sent_at))}`
+                                  : `Mise à jour le ${day.format(new Date(application.job_description_at))}`}
+                        </p>
+                    </div>
+                    <div className="flex gap-2">
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            onClick={onJobDescription}
+                        >
+                            <Sparkles />
+                            {application.job_description_at
+                                ? 'Ouvrir la fiche'
+                                : 'Rédiger avec l’IA'}
+                        </Button>
+                        {application.job_description_at && (
+                            <Button size="sm" variant="outline" asChild>
+                                <a href={jobDescriptionPdf.url(application.id)}>
+                                    <FileDown />
+                                    PDF
+                                </a>
+                            </Button>
+                        )}
+                    </div>
+                </div>
+            )}
         </section>
     );
 }
@@ -817,6 +858,10 @@ export default function ApplicationShow({
     const locked = application.hiring?.grh === 'sent';
     // Note de recrutement demandée avant d'entrer dans une étape d'embauche.
     const [hiringStage, setHiringStage] = useState<number | null>(null);
+    // Fiche de poste : dernière modale quand le candidat est retenu.
+    const [jobDescription, setJobDescription] = useState(false);
+    const [jobDescriptionAfterEmail, setJobDescriptionAfterEmail] =
+        useState(false);
 
     const changeStage = (value: string) => {
         const stageId = Number(value);
@@ -912,15 +957,6 @@ export default function ApplicationShow({
                             aiBlockedReason={aiBlockedReason}
                             canEdit={canReviewDg}
                             canGenerateVerdict={canManageApplications}
-                        />
-                    )}
-
-                    {canManageApplications && (
-                        <JobDescriptionSection
-                            applicationId={application.id}
-                            description={application.job_description}
-                            updatedAt={application.job_description_at}
-                            aiBlockedReason={aiBlockedReason}
                         />
                     )}
 
@@ -1364,6 +1400,7 @@ export default function ApplicationShow({
                             application={application}
                             canManage={canManageApplications}
                             onEdit={() => setHiringStage(application.stage_id)}
+                            onJobDescription={() => setJobDescription(true)}
                         />
                     )}
 
@@ -1471,7 +1508,16 @@ export default function ApplicationShow({
                     stageId={email.stageId}
                     templates={email.picker ? templates : undefined}
                     open
-                    onOpenChange={(open) => !open && setEmail(null)}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setEmail(null);
+
+                            if (jobDescriptionAfterEmail) {
+                                setJobDescriptionAfterEmail(false);
+                                setJobDescription(true);
+                            }
+                        }
+                    }}
                 />
             )}
 
@@ -1484,13 +1530,32 @@ export default function ApplicationShow({
                     open
                     onOpenChange={(open) => !open && setHiringStage(null)}
                     onDone={() => {
+                        const retained = hiringStage !== application.stage_id;
+                        // Fiche de poste en dernier : à la première embauche,
+                        // ou tant qu'elle n'a pas été rédigée.
+                        const describe =
+                            retained || !application.job_description_at;
+
                         if (
-                            hiringStage !== application.stage_id &&
+                            retained &&
                             stages.find((s) => s.id === hiringStage)?.has_email
                         ) {
                             setEmail({ stageId: hiringStage, picker: false });
+                            setJobDescriptionAfterEmail(describe);
+                        } else if (describe) {
+                            setJobDescription(true);
                         }
                     }}
+                />
+            )}
+
+            {jobDescription && (
+                <JobDescriptionDialog
+                    applicationId={application.id}
+                    candidateName={candidate.display_name}
+                    open
+                    onOpenChange={(open) => !open && setJobDescription(false)}
+                    onChange={() => router.reload({ only: ['application'] })}
                 />
             )}
         </AdminPage>

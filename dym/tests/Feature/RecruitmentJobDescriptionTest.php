@@ -10,6 +10,9 @@ use App\Models\JobOffer;
 use App\Models\RecruitmentSetting;
 use App\Models\User;
 use App\Recruitment\Ai\ModelGateway;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\FakeCandidateAnalyzer;
 use Tests\Support\FakeModelGateway;
@@ -77,12 +80,18 @@ test('the AI writes the job description from the file, without identity nor sala
     $application = applicationForJobDescription();
 
     $this->actingAs($this->admin)
-        ->post(route('admin.applications.job-description.store', $application))
-        ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Fiche de poste rédigée : relisez-la avant de la transmettre.']);
+        ->getJson(route('admin.applications.job-description.show', $application))
+        ->assertOk()
+        ->assertExactJson(['description' => null, 'updated_at' => null, 'sent_at' => null, 'can_send' => false, 'blocked' => null]);
+
+    $this->actingAs($this->admin)
+        ->postJson(route('admin.applications.job-description.store', $application))
+        ->assertOk()
+        ->assertJsonPath('description.title', 'Soudeur TIG')
+        ->assertJsonPath('description.missions.1.title', 'Contrôler la qualité');
 
     $application->refresh();
-    expect($application->job_description['title'])->toBe('Soudeur TIG')
-        ->and($application->job_description['missions'][0]['tasks'])->toBe(['Préparer les pièces', 'Souder selon les plans'])
+    expect($application->job_description['missions'][0]['tasks'])->toBe(['Préparer les pièces', 'Souder selon les plans'])
         ->and($application->job_description['technical_skills'])->toBe(['Soudure TIG inox'])
         ->and($application->job_description_at)->not->toBeNull()
         ->and(AiCall::where('task', AiCall::JOB_DESCRIPTION)->count())->toBe(1);
@@ -97,10 +106,15 @@ test('the AI writes the job description from the file, without identity nor sala
         ->not->toContain('450 000');
 
     $this->actingAs($this->admin)
+        ->getJson(route('admin.applications.job-description.show', $application))
+        ->assertJsonPath('description.soft_skills', ['Rigueur']);
+
+    // Le dossier n'en garde que la date : la fiche se charge dans sa modale.
+    $this->actingAs($this->admin)
         ->get(route('admin.applications.show', $application))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('application.job_description.title', 'Soudeur TIG')
-            ->where('application.job_description.missions.1.title', 'Contrôler la qualité'));
+            ->missing('application.job_description')
+            ->where('application.job_description_at', fn ($at) => $at !== null));
 });
 
 test('an invalid AI reply leaves the description untouched', function () {
@@ -108,8 +122,9 @@ test('an invalid AI reply leaves the description untouched', function () {
     $application = applicationForJobDescription();
 
     $this->actingAs($this->admin)
-        ->post(route('admin.applications.job-description.store', $application))
-        ->assertInertiaFlash('toast.type', 'error');
+        ->postJson(route('admin.applications.job-description.store', $application))
+        ->assertUnprocessable()
+        ->assertJsonPath('message', fn (string $message) => str_starts_with($message, 'Fiche de poste indisponible : '));
 
     expect($application->refresh()->job_description)->toBeNull();
 });
@@ -118,26 +133,25 @@ test('the team edits the description and exports it as a PDF', function () {
     $application = applicationForJobDescription();
 
     $this->actingAs($this->admin)
-        ->put(route('admin.applications.job-description.update', $application), ['title' => 'Soudeur'])
+        ->putJson(route('admin.applications.job-description.update', $application), ['title' => 'Soudeur'])
         ->assertNotFound();
 
     $application->update(['job_description' => jobDescriptionReply()]);
 
     $this->actingAs($this->admin)
-        ->put(route('admin.applications.job-description.update', $application), [...jobDescriptionReply(), 'missions' => [['title' => '']]])
-        ->assertSessionHasErrors('missions.0.title');
+        ->putJson(route('admin.applications.job-description.update', $application), [...jobDescriptionReply(), 'missions' => [['title' => '']]])
+        ->assertJsonValidationErrors('missions.0.title');
 
     $this->actingAs($this->admin)
-        ->put(route('admin.applications.job-description.update', $application), [
+        ->putJson(route('admin.applications.job-description.update', $application), [
             ...jobDescriptionReply(),
             'title' => 'Soudeur TIG confirmé',
             'missions' => [['title' => 'Souder', 'tasks' => ['Souder les cuves']]],
         ])
-        ->assertSessionHasNoErrors()
-        ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Fiche de poste enregistrée.']);
+        ->assertOk()
+        ->assertJsonPath('description.title', 'Soudeur TIG confirmé');
 
-    expect($application->refresh()->job_description['title'])->toBe('Soudeur TIG confirmé')
-        ->and($application->job_description['missions'])->toBe([['title' => 'Souder', 'tasks' => ['Souder les cuves']]]);
+    expect($application->refresh()->job_description['missions'])->toBe([['title' => 'Souder', 'tasks' => ['Souder les cuves']]]);
 
     $this->actingAs($this->admin)
         ->get(route('admin.applications.job-description.pdf', $application))
@@ -149,14 +163,79 @@ test('only those who manage applications see and write the job description', fun
     $reader = User::factory()->create();
     $reader->forceFill(['recruitment_role' => RecruitmentRole::ReadOnly->value, 'recruitment_permissions' => null])->save();
     $application = applicationForJobDescription();
-    $application->update(['job_description' => jobDescriptionReply()]);
+    $application->update(['job_description' => jobDescriptionReply(), 'job_description_at' => now()]);
     $application->assignedUsers()->attach($reader);
 
     $this->actingAs($reader)
         ->get(route('admin.applications.show', $application))
-        ->assertInertia(fn (Assert $page) => $page->where('application.job_description', null));
+        ->assertInertia(fn (Assert $page) => $page->where('application.job_description_at', null));
 
-    $this->actingAs($reader)->post(route('admin.applications.job-description.store', $application))->assertForbidden();
-    $this->actingAs($reader)->put(route('admin.applications.job-description.update', $application), jobDescriptionReply())->assertForbidden();
+    $this->actingAs($reader)->getJson(route('admin.applications.job-description.show', $application))->assertForbidden();
+    $this->actingAs($reader)->postJson(route('admin.applications.job-description.store', $application))->assertForbidden();
+    $this->actingAs($reader)->putJson(route('admin.applications.job-description.update', $application), jobDescriptionReply())->assertForbidden();
     $this->actingAs($reader)->get(route('admin.applications.job-description.pdf', $application))->assertForbidden();
+});
+
+test('the job description goes to the GRH joined to the pre-registration', function () {
+    config(['services.grh.url' => 'https://grh.test', 'services.grh.token' => 'grh-token']);
+    Http::fake(['grh.test/api/recrutement/preinscriptions' => Http::response(['data' => ['id' => 42]], 201)]);
+    $application = applicationForJobDescription();
+    $application->update(['job_description' => jobDescriptionReply(), 'job_description_at' => now()]);
+
+    $this->actingAs($this->admin)
+        ->postJson(route('admin.applications.job-description.send', $application))
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Remplissez d’abord la note de recrutement.');
+
+    $application->update(['hiring' => [
+        'position' => 'Soudeur TIG',
+        'contract_type' => 'CDD',
+        'salary' => 150000,
+        'start_date' => '2027-01-05',
+        'end_date' => null,
+        'insurance' => true,
+        'dg_note' => null,
+    ]]);
+
+    // Pas encore pré-inscrit : la pré-inscription part avec la fiche.
+    $this->actingAs($this->admin)
+        ->postJson(route('admin.applications.job-description.send', $application))
+        ->assertOk()
+        ->assertJsonPath('can_send', true)
+        ->assertJsonPath('sent_at', fn (?string $at) => $at !== null);
+
+    expect($application->refresh()->grh_id)->toBe(42)
+        ->and($application->grh_sent_at)->not->toBeNull()
+        ->and($application->job_description_sent_at)->not->toBeNull();
+
+    // Déjà pré-inscrit : la fiche revue met à jour la même pré-inscription.
+    $this->actingAs($this->admin)
+        ->postJson(route('admin.applications.job-description.send', $application))
+        ->assertOk();
+
+    Http::assertSentCount(2);
+    Http::assertSent(function (Request $request) use ($application) {
+        $parts = collect($request->data())->keyBy('name');
+
+        return $parts['reference']['contents'] === 'site-'.$application->id
+            && str_starts_with((string) $parts['fiche_poste']['contents'], '%PDF')
+            && $parts['fiche_poste']['filename'] === 'fiche-de-poste-'.Str::slug($application->candidate->display_name).'.pdf';
+    });
+});
+
+test('a GRH out of reach does not mark the job description as sent', function () {
+    config(['services.grh.url' => 'https://grh.test', 'services.grh.token' => 'grh-token']);
+    Http::fake(['grh.test/*' => Http::response(['message' => 'Indisponible'], 503)]);
+    $application = applicationForJobDescription();
+    $application->update([
+        'job_description' => jobDescriptionReply(),
+        'hiring' => ['position' => 'Soudeur TIG', 'contract_type' => 'CDD', 'salary' => 150000, 'start_date' => '2027-01-05', 'end_date' => null, 'insurance' => false, 'dg_note' => null],
+    ]);
+
+    $this->actingAs($this->admin)
+        ->postJson(route('admin.applications.job-description.send', $application))
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Envoi au GRH impossible : le GRH a répondu 503 : Indisponible');
+
+    expect($application->refresh()->job_description_sent_at)->toBeNull();
 });

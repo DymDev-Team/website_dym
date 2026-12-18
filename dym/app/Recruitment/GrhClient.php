@@ -138,6 +138,10 @@ class GrhClient
             $request->attach('cv', (string) $cv->get($application->cv_path), $application->cv_name ?: 'cv.pdf');
         }
 
+        if ($application->job_description !== null) {
+            $request->attach('fiche_poste', JobDescriptionPdf::render($application), JobDescriptionPdf::filename($application));
+        }
+
         try {
             $response = $request->post('preinscriptions', array_filter([
                 'reference' => 'site-'.$application->id,

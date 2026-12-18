@@ -77,8 +77,36 @@ class Hiring
             return $error;
         }
 
-        $application->update(['grh_id' => $id, 'grh_sent_at' => now(), 'grh_error' => null]);
+        $application->update([
+            'grh_id' => $id,
+            'grh_sent_at' => now(),
+            'grh_error' => null,
+            // La fiche de poste, s'il y en a une, est partie avec.
+            'job_description_sent_at' => $application->job_description !== null ? now() : $application->job_description_sent_at,
+        ]);
         $application->record(ApplicationEventType::GrhSent, ['id' => $id], $user);
+
+        return null;
+    }
+
+    /**
+     * Send the job description to the GRH, joined to the pre-registration:
+     * sent again, it updates the pre-registration of this application.
+     * Returns the GRH error, null once sent.
+     */
+    public function sendJobDescription(JobApplication $application, ?User $user = null): ?string
+    {
+        if ($application->grh_sent_at === null) {
+            return $this->send($application, $user);
+        }
+
+        try {
+            $this->grh->preregister($application);
+        } catch (GrhUnavailable $e) {
+            return mb_substr($e->getMessage(), 0, 500);
+        }
+
+        $application->update(['job_description_sent_at' => now()]);
 
         return null;
     }
