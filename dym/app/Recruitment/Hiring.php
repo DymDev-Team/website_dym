@@ -82,7 +82,7 @@ class Hiring
             'grh_sent_at' => now(),
             'grh_error' => null,
             // La fiche de poste, s'il y en a une, est partie avec.
-            'job_description_sent_at' => $application->job_description !== null ? now() : $application->job_description_sent_at,
+            ...$application->job_description !== null ? ['job_description_sent_at' => now()] : [],
         ]);
         $application->record(ApplicationEventType::GrhSent, ['id' => $id], $user);
 
